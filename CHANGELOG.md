@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.1](https://github.com/secunit404/activsync/compare/v0.5.0...v0.5.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **ui:** the activities table no longer shifts when its font finishes loading ([#140](https://github.com/secunit404/activsync/issues/140)) ([b54f807](https://github.com/secunit404/activsync/commit/b54f8072b74b897003eafaf983d129c89de81d39))
+
+
+### Performance Improvements
+
+* **ui:** the app opens faster by reusing cached scripts, styles and fonts ([#141](https://github.com/secunit404/activsync/issues/141)) ([ec7e124](https://github.com/secunit404/activsync/commit/ec7e1247c57611c92b160e4ca81a30679463cd4c))
+
 ## [0.5.0](https://github.com/secunit404/activsync/compare/v0.4.3...v0.5.0) (2026-12-11)
 
 
