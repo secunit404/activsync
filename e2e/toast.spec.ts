@@ -6,7 +6,7 @@ import { test, expect } from "./fixtures";
 test.describe.configure({ mode: "default" });
 
 // The brief's spec drives this via the bulk Publish button, but the e2e
-// dev-mock seed (`dev_seed.py`) never sets `strava_tokens` — Strava is
+// dev-mock seed (`rust/src/seed.rs`) never sets `strava_tokens` — Strava is
 // always "disconnected" in this environment (see `view.connection_status`),
 // so `BulkActionBar`'s Publish button is permanently `publishDisabled` here,
 // independent of which row is selected. Faking a Strava connection for e2e

@@ -1,14 +1,9 @@
 .git
-.venv
-__pycache__
-*.pyc
-tests
 docs
 *.db
 .claude
 .agents
 .vscode
-.pytest_cache
 .DS_Store
 node_modules
 build
@@ -16,3 +11,5 @@ build
 data
 .env
 rust/target
+e2e
+test-results

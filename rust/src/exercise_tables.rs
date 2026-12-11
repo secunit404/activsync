@@ -1,4 +1,5 @@
-//! Tables exported from the Python app by `assets/export_exercise_tables.py`.
+//! Garmin's exercise categories and the Hevy and Strava name mappings, kept in
+//! `assets/exercise_tables.json`.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::LazyLock;

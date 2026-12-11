@@ -2,7 +2,7 @@
 import { test, expect } from "./fixtures";
 
 test("activities page renders", async ({ page }, testInfo) => {
-  // dev_seed.py suffixes every seeded title with "#<variant>" (e.g. "Morning
+  // rust/src/seed.rs suffixes every seeded title with "#<variant>" (e.g. "Morning
   // run #1", "Morning run #2") to keep samples distinct across months, so
   // more than one activity card matches a bare "Morning run" substring —
   // that's a Playwright strict-mode violation, not a missing-data bug.

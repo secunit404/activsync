@@ -3,11 +3,11 @@ import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 
 // The seeded e2e DB has no `hevy_api_key`, so Hevy starts disconnected (see
-// `src/activsync/dev_seed.py` — it seeds Hevy *workouts* unconditionally,
+// `rust/src/hevy_seed.rs` — it seeds Hevy *workouts* unconditionally,
 // but never the API key that gates `/hevy`'s connected view). Reaching the
 // sync queue's Skip flow therefore requires connecting Hevy first, through
 // the real Settings form — `save_hevy_credentials` accepts any non-empty
-// key in mock mode (`dev_mock.MockHevyClient`), so this is a legitimate
+// key in mock mode (`rust/src/mock.rs`), so this is a legitimate
 // user path, not a backdoor into the seeded data.
 //
 // This spec performs real, persisted mutations (connecting Hevy, then
@@ -73,7 +73,7 @@ test("skip: cancelling leaves the workout queued, confirming skips it — via th
 });
 
 // "Leg day (Hevy)" is the seeded awaiting-match workout. The mock server
-// applies a decision with dev_mock.apply_hevy_match once the 5s undo window
+// applies a decision with the mock's Hevy apply once the 5s undo window
 // passes. The undo test runs first and leaves the workout awaiting a
 // decision; the apply test then consumes it.
 test.describe("merge undo window", () => {

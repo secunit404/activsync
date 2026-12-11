@@ -1,7 +1,7 @@
 import { test, expect } from "./fixtures";
 
 // The dev-mock seed suffixes every sample title with "#<variant>" (see
-// dev_seed.py) so there is no bare "Morning run" row — only "Morning run
+// rust/src/seed.rs) so there is no bare "Morning run" row — only "Morning run
 // #1", "#2", "#3", scattered across different months. "Morning run #1" is
 // the single occurrence that lands on page 1 (the newest page) in the
 // current-month batch, so it's targeted by its exact name rather than the

@@ -32,7 +32,7 @@ export default defineConfig({
     },
     // e2e/setup.spec.ts drives the first-run wizard, which requires
     // flipping the shared dev-mock server's onboarding flag off and back on
-    // via POST /api/v1/dev/onboarding-state (see settings_api_routes.py).
+    // via POST /api/v1/dev/onboarding-state (see rust/src/settings_routes.rs).
     // Every other spec assumes the server stays onboarded the whole run, so
     // these three run setup.spec.ts ALONE first — chained through
     // `dependencies` into strict serial order — before any of the three

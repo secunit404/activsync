@@ -54,7 +54,7 @@ function renderTemplatePreview(
   return { text: cleaned.join("\n"), error };
 }
 
-/** Render the same placeholder shape as the Python formatter, using sample
+/** Render the same placeholder shape as the server's formatter, using sample
  * values only. This stays synchronous while the user types; Settings save is
  * still the authoritative server-side validation. */
 export function renderDescriptionPreview(template: string): DescriptionPreview {

@@ -7,17 +7,17 @@ import { CSRF_HEADERS } from "./auth";
 // import straight from @playwright/test instead.
 //
 // The shared dev-mock E2E server always boots already onboarded (see
-// main.py's ACTIVSYNC_DEV_E2E_ONBOARDED, set by `npm run dev:e2e`), so on
+// rust/src/main.rs's ACTIVSYNC_DEV_E2E_ONBOARDED, set by `npm run dev:e2e`), so on
 // its own /setup shows the "you're all set" screen and POST /setup/garmin
 // 409s — there is no way to reach the wizard's Garmin step against that
 // state. The mock-only POST /api/v1/dev/onboarding-state endpoint
-// (settings_api_routes.py) flips `initial_sync_done` off for the duration
+// (rust/src/settings_routes.rs) flips `initial_sync_done` off for the duration
 // of this test and back on afterwards, and playwright.config.ts runs this
 // file, alone, before any other spec (see the `setup-*` projects and their
 // `dependencies` chain) so the flip never races another spec's assumption
 // that the server stays onboarded.
 //
-// dev_mock.py already has a real MFA trigger for exactly this: any Garmin
+// rust/src/mock.rs already has a real MFA trigger for exactly this: any Garmin
 // password other than the literal string "mfa" succeeds immediately, and
 // "mfa" simulates Garmin demanding a verification code — so this spec uses
 // that existing hook rather than inventing a new one.

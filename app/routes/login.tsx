@@ -38,7 +38,7 @@ export function safeNext(value: string | null): string {
 
 const SERVER_ROUTE_PREFIXES = new Set(["api", "assets", "strava", "auth"]);
 
-// Mirrors SPA_RESERVED_PREFIXES in auth_middleware.py: the SPA has no route for
+// Mirrors SPA_RESERVED_PREFIXES in rust/src/auth_guard.rs: the SPA has no route for
 // these, so reaching them needs a real page load rather than client routing.
 function isServerRoute(path: string): boolean {
   return SERVER_ROUTE_PREFIXES.has(path.slice(1).split(/[/?#]/, 1)[0]);

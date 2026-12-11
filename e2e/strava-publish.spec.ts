@@ -6,24 +6,24 @@ import { test, expect } from "./fixtures";
 test.describe.configure({ mode: "serial" });
 
 // The seeded e2e DB never sets `strava_tokens` or `garmin_credentials_verified`
-// (see `src/activsync/dev_seed.py` — it inserts activity rows directly,
+// (see `rust/src/seed.rs` — it inserts activity rows directly,
 // bypassing the sync path entirely), so every publish control starts
 // disabled and no other e2e spec exercises a successful publish. Both
 // connections are reachable through the real Settings form in mock mode —
 // no backdoor needed:
 //   - Garmin: `POST /api/v1/settings/garmin/reconnect` accepts any password
-//     other than the literal string "mfa" (`dev_mock.begin_login`), the
+//     other than the literal string "mfa" (`mock::begin_garmin_login`), the
 //     same hook e2e/setup.spec.ts already relies on.
 //   - Strava: the "Connect with Strava" button saves the credentials via
 //     `PUT /api/v1/settings/strava-credentials`, then follows the authorize
 //     URL `POST /api/v1/settings/strava/authorize` issues. In mock mode
 //     `FakeStravaClient.authorize_url` loops straight back to our own
 //     `/strava/callback` with a placeholder code instead of pointing at
-//     strava.com (see `dev_mock.py`), so the whole OAuth round trip
+//     strava.com (see `rust/src/mock.rs`), so the whole OAuth round trip
 //     completes locally and lands back on /settings — a real page
 //     navigation Playwright follows like any other.
 //
-// "Saturday ride #2" (offset 0, variant 1 in dev_seed.py) is the seed's
+// "Saturday ride #2" (offset 0, variant 1 in rust/src/seed.rs) is the seed's
 // second-newest activity — always on page 1 — and, unlike "Morning run #1"
 // (used by e2e/smoke.spec.ts and e2e/overlay.spec.ts), its exact suffixed
 // title appears nowhere else in the 36-row seed, so selecting it can't
@@ -41,7 +41,7 @@ test("connecting Strava in mock mode and publishing an activity succeeds end to 
   await page.goto("/settings");
 
   // Garmin must also read as connected — `require_publish_connections`
-  // (api_routes.py) 409s a publish unless both services are connected, even
+  // (rust/src/routes.rs) 409s a publish unless both services are connected, even
   // though the bulk action bar's own `publishDisabled` only looks at Strava.
   // Both dialogs' triggers keep showing "Reconnect"/"Connect" the whole
   // time they're open (that text only flips once the mutation succeeds and

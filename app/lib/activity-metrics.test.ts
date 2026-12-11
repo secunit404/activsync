@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import { isExcludableStatus, isPublishableStatus } from "./activity-metrics";
 
-// Mirrors api_routes.py's exclude endpoint, which answers 409 "Only pending,
+// Mirrors rust/src/routes.rs's exclude endpoint, which answers 409 "Only pending,
 // held, or missing activities can be excluded" for anything else.
 test("only pending, held and missing activities are excludable", () => {
   expect(isExcludableStatus("pending")).toBe(true);

@@ -233,7 +233,7 @@ export function ActivitiesView({
   ]);
 
   // Bulk actions fire on the subset the server would accept, not the whole
-  // selection — mirrors `api_routes.py`'s per-activity status guards, so a
+  // selection — mirrors `rust/src/routes.rs`'s per-activity status guards, so a
   // mixed selection can no longer produce a 409 the user reads as failure.
   // A row already queued to publish is left out of both: it is decided.
   const actionableActivities = selectedActivities.filter(

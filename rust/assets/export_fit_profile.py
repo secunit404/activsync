@@ -1,7 +1,8 @@
 """Write fit_profile.json: the slice of Garmin's FIT profile the strength
-FIT builder encodes, taken from the SDK the Python app encodes with.
+FIT builder encodes, taken from Garmin's Python FIT SDK.
 
-Run from the repository root after a garmin-fit-sdk bump:
+Run from the repository root to pick up a newer FIT profile:
+    python3 -m venv .venv && .venv/bin/pip install "garmin-fit-sdk>=21.208"
     .venv/bin/python -I rust/assets/export_fit_profile.py
 """
 

@@ -11,40 +11,45 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: rust
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - uses: Swatinem/rust-cache@v2
         with:
-          python-version: "3.14"
-      - name: Install (with dev extras)
-        run: pip install ".[dev]"
-      - name: Run tests
-        run: python -m pytest
+          workspaces: rust
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
 
   web:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
-      - uses: actions/setup-python@v7
+      - run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@v2
         with:
-          python-version: "3.14"
-      - run: python -m venv .venv && .venv/bin/pip install -e ".[dev]"
+          workspaces: rust
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      # Built ahead so Playwright's web-server timeout covers start-up, not compilation.
+      - run: cargo build --locked --manifest-path rust/Cargo.toml
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
 
   docker-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -58,8 +63,8 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       # Building the image proved nothing about the SPA: the frontend is built
-      # in its own stage and shipped as package data, so a missing build step
-      # only shows up as a 404 at runtime.
+      # in its own stage, so a missing build step only shows up as a 404 at
+      # runtime.
       - name: Smoke test the built image
         run: |
           docker run -d --name activsync-ci -p 8381:8381 activsync:ci
@@ -77,53 +82,3 @@ jobs:
           grep -q '__reactRouterContext' /tmp/index.html \
             || { echo "served page is not the React shell"; exit 1; }
           docker rm -f activsync-ci
-
-  rust:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: rust
-    steps:
-      - uses: actions/checkout@v7
-      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust
-      - run: cargo fmt --check
-      - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked
-
-  rust-docker-build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
-      - name: Build image (smoke test, no push)
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: rust/Dockerfile
-          push: false
-          load: true
-          tags: activsync-rust:ci
-          cache-from: type=gha,scope=rust
-          cache-to: type=gha,mode=max,scope=rust
-      - name: Smoke test the built image
-        run: |
-          docker run -d --name activsync-rust-ci -p 8381:8381 activsync-rust:ci
-          for i in $(seq 1 30); do
-            if curl -fsS http://localhost:8381/health >/dev/null 2>&1; then break; fi
-            sleep 1
-          done
-          curl -fsS http://localhost:8381/health >/dev/null
-          code=$(curl -s -o /tmp/index.html -w '%{http_code}' http://localhost:8381/)
-          if [ "$code" != "200" ]; then
-            echo "GET / returned $code (expected 200) — is the SPA in the image?"
-            docker logs activsync-rust-ci
-            exit 1
-          fi
-          grep -q '__reactRouterContext' /tmp/index.html \
-            || { echo "served page is not the React shell"; exit 1; }
-          docker rm -f activsync-rust-ci

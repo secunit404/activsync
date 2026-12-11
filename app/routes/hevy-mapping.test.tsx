@@ -65,7 +65,7 @@ function mapping(overrides: Partial<Mapping>): Mapping {
 // each with its own subcategory set, so a category switch has somewhere
 // stale to leave behind. `CYCLING` matches the real API shape for one of
 // the nine Garmin categories with zero subcategories (id 33, verified
-// against `SUBCATEGORY_NAMES` in `hevy_mapper.py`) — a dead end the picker
+// against the subcategories in `rust/src/exercise_tables.rs`) — a dead end the picker
 // must not offer, since `save_mapping` can never validate a subcategory for
 // it (`SUBCATEGORY_NAMES.get(33, {})` is always `{}`).
 const categories: HevyToolsState["categories"] = [
