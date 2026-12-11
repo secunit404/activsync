@@ -134,15 +134,31 @@ async fn spa_paths_serve_index_html() {
     let (parts, body) = fetch("/assets/app.js").await;
     assert_eq!(parts.status, StatusCode::OK);
     assert_eq!(body, "console.log(1)".as_bytes());
-    assert!(
-        !parts.headers.contains_key(header::CACHE_CONTROL),
-        "hashed assets are not revalidated on every load"
+    assert_eq!(
+        parts.headers[header::CACHE_CONTROL],
+        "public, max-age=31536000, immutable"
     );
     assert!(
         parts.headers[header::CONTENT_TYPE]
             .to_str()
             .unwrap()
             .ends_with("; charset=utf-8")
+    );
+
+    let revalidation = Request::get("/assets/app.js")
+        .header("host", "127.0.0.1:8382")
+        .header(
+            header::IF_MODIFIED_SINCE,
+            parts.headers[header::LAST_MODIFIED].clone(),
+        )
+        .body(Body::empty())
+        .unwrap();
+    let response = app.clone().oneshot(revalidation).await.unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        "public, max-age=31536000, immutable",
+        "a browser holding an older uncached copy picks up the new policy"
     );
 
     for uri in [
