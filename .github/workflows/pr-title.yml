@@ -32,6 +32,7 @@ jobs:
             auth
             db
             deps
+            deps-dev
             docker
             garmin
             hevy
