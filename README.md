@@ -202,8 +202,20 @@ every other browser.
    without a public URL? Add it to `ACTIVSYNC_ALLOWED_HOSTS`, or every page
    returns `400 Unknown host`. IP addresses and `localhost` always work.
 
-Running without Docker? Start uvicorn with `--no-proxy-headers`, as the image
-does; ActivSync applies `FORWARDED_ALLOW_IPS` itself.
+Running without Docker? Build the UI and the server (see
+[Development](#development) for what that needs), then start the binary with
+the address and port it should listen on:
+
+```sh
+npm ci && npm run build
+cargo build --release --locked --manifest-path rust/Cargo.toml
+ACTIVSYNC_HOST=0.0.0.0 PORT=8381 ACTIVSYNC_WEB_DIR=build/client \
+  ACTIVSYNC_DB_PATH=data/activsync.db ACTIVSYNC_GARMIN_TOKEN_DIR=data/.garminconnect \
+  rust/target/release/activsync
+```
+
+`ACTIVSYNC_HOST` defaults to `127.0.0.1` and `PORT` to `8383`; the image sets
+`0.0.0.0` and `8381`. Recovery commands run as `activsync auth <command>`.
 
 ## Hevy workouts
 
@@ -251,26 +263,34 @@ switched off while still applying the structured sets.
 
 ## Development
 
-Local development uses the React dev server on port 8382 and the mock-only
-FastAPI backend on port 8383. A local virtualenv and Node.js 22+ are required;
-Docker is not:
+The server is written in Rust (`rust/`) and serves the React app (`app/`).
+Local development uses the React dev server on port 8382 and the mock-only API
+on port 8383. It needs Node.js 22+, a Rust toolchain (1.85 or newer), and CMake
+and Clang, because the Garmin client builds BoringSSL from source. Docker is
+not needed:
 
 ```sh
-make install   # install Python and frontend dependencies
+make install   # install frontend dependencies and fetch the server's crates
 make dev       # React UI on http://localhost:8382 (mock data, isolated DB)
-make test      # run the Python and frontend test suites
+make test      # run the server and frontend test suites
+make lint-rust # rustfmt and clippy, as CI runs them
+make docker    # build the image `activsync` locally
 ```
 
-`make dev` runs with auto-reload and **mock data**: it seeds an isolated
+`make dev` runs with **mock data**: it seeds an isolated
 `data/activsync-dev.db`, signs in with the dev password
 `activsync-dev-password`, and never contacts Garmin or Strava — your real
-`data/activsync.db` is never touched. To walk the first-run wizard from a clean
-slate, including the claim step, use `make dev-fresh`; its setup code is printed
-in the terminal.
+`data/activsync.db` is never touched. The UI hot-reloads; restart `make dev`
+to pick up server changes. To walk the first-run wizard from a clean slate,
+including the claim step, use `make dev-fresh`; its setup code is printed in
+the terminal.
 
 In mock mode the wizard is fully faked: any Garmin email/password connects (use
 password `mfa` to trigger the MFA modal; any code except `000000` is accepted);
 any Strava client ID/secret connects via a looped-back OAuth step.
+
+End-to-end tests (`npm run test:e2e`) build the UI and start the server with
+mock data on port 8384.
 
 ### Testing a branch with real accounts
 
@@ -289,48 +309,22 @@ decision regardless of the Automatic setting — see
 
 Matched workouts remain publish-blocked while waiting. The normal Strava
 publishing and status polls stay off, although the Hevy leg may still refresh
-metadata on an already-linked Strava copy. The command refuses to start if the real database is missing or ActivSync is
-still responding on port 8381. To use the legacy database filename explicitly,
-run `make dev-real REAL_DB_PATH=data/garmin2strava.db`.
+metadata on an already-linked Strava copy. The command refuses to start if the
+real database is missing or ActivSync is still responding on port 8381. To use
+the legacy database filename explicitly, run
+`make dev-real REAL_DB_PATH=data/garmin2strava.db`.
 
-This mode contacts real services and can change real account data. Keep mock
+`make dev-real-fresh` starts at the setup wizard with a database and Garmin
+session of its own (`data/activsync-real-fresh.db`,
+`data/.garminconnect-fresh`), wiped each time, so you connect your accounts
+anew; the setup code is printed in the terminal. It never touches the
+`make dev-real` database. Strava accepts `localhost` as a callback domain, so
+your existing Strava API app works. Like `dev-real`, it only checks for an
+instance on this machine's port 8381: pause ActivSync wherever else it runs,
+or both will act on the same accounts.
+
+These modes contact real services and can change real account data. Keep mock
 `make dev` as the default for ordinary development and automated agent checks.
-
-### The Rust server (preview)
-
-`rust/` holds a port of the server to Rust that serves the same React app and
-API. It needs a Rust toolchain (1.85 or newer) and is not yet the published
-image.
-
-```sh
-make dev-rust        # React UI on :8382, Rust API on :8383, mock data
-make dev-rust-fresh  # the same, starting at the first-run wizard
-make dev-real-rust   # the Rust twin of `make dev-real`, with the same checks
-make dev-real-rust-fresh  # real accounts from a clean slate (see below)
-make test-rust       # the Rust test suite
-make docker-rust     # build the image `activsync-rust` from rust/Dockerfile
-```
-
-Mock mode keeps its own `data/activsync-rust-dev.db` and uses the same dev
-password and fake sign-ins as `make dev`. Without `ACTIVSYNC_DEV_MOCK_DATA=1` the
-server connects to the real accounts. It then reads the variables from
-[Configuration](#configuration), plus `ACTIVSYNC_HOST` (listen address,
-default `127.0.0.1`; the image sets `0.0.0.0`) and `PORT` (default `8383`; the
-image sets `8381`). Its log lines look like the Python app's. The image uses
-the same `/config` volume, UID and port as the Python image.
-
-`make dev-real-rust-fresh` starts at the setup wizard with a database and Garmin
-session of its own (`data/activsync-rust-real.db`, `data/.garminconnect-rust`),
-wiped each time, so you connect your accounts anew; the setup code is printed
-in the terminal. It never touches the `make dev-real` database. Strava accepts
-`localhost` as a callback domain, so your existing Strava API app works. Like
-`dev-real`, it only checks for an instance on this machine's port 8381: pause
-ActivSync wherever else it runs, or both will act on the same accounts.
-
-Garmin sign-in tries Garmin's mobile sign-in first, then its two web sign-in
-forms. Unlike the Python app, the Rust server does not imitate a web browser's
-connection, so Garmin's bot protection may refuse it where the Python app gets
-through.
 
 ## Releases
 

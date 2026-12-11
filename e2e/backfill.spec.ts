@@ -26,7 +26,7 @@ test("locked row navigates to the mapping editor and back", async ({ page }) => 
     await expect(page.getByText("Hevy connected.")).toBeVisible();
   }
 
-  // dev_mock.HEVY_DEV_BACKFILL_UNMAPPED_ID ("Old ring circuit (Hevy)") is a
+  // rust/src/hevy_seed.rs's hw-dev-backfill-unmapped ("Old ring circuit (Hevy)") is a
   // fresh (never-tracked) workout using the same unmapped custom exercise as
   // the hub's mapping-queue demo, timestamped 5 days ago — inside the
   // screen's default 30-day lookback, so Preview surfaces it with no need to

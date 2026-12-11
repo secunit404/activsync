@@ -115,7 +115,7 @@ test("publishDisabled disables only Publish and says how to fix it, visibly", ()
 });
 
 // A mixed selection acts on the subset the server would accept rather than
-// blocking on one ineligible row — mirrors api_routes.py's status guards, so
+// blocking on one ineligible row — mirrors rust/src/routes.rs's status guards, so
 // the UI can no longer produce a 409 the user reads as a failed action.
 test("Exclude counts only the excludable rows in the selection", () => {
   renderBar({ count: 5, excludableCount: 3, publishableCount: 3 });

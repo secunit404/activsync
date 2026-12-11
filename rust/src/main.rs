@@ -9,7 +9,7 @@ use activsync::garmin_login::SignIn;
 use activsync::hevy_sync::{RealHevyLeg, RealMatchApplier};
 use activsync::poller::{self, Clients, Poller, RealClients};
 use activsync::{
-    AppState, auth_core, build_app, config,
+    AppState, auth_cli, auth_core, build_app, config,
     db::{self, Db},
     log_error, log_info, log_warn, logging, net, schedule, seed, timefmt, update_check,
 };
@@ -43,12 +43,12 @@ fn log_timezone(db: &Db, development: bool) -> String {
 }
 
 fn fail(message: &str) -> ! {
-    eprintln!("ActivSync (Rust) cannot start: {message}");
+    eprintln!("ActivSync cannot start: {message}");
     std::process::exit(1);
 }
 
 /// `activsync health-check`: whether the server on `PORT` answers, for the
-/// container's HEALTHCHECK, which has no curl or Python to ask with.
+/// container's HEALTHCHECK, which has no curl to ask with.
 async fn health_check(port: u16) -> ! {
     let url = format!("http://127.0.0.1:{port}/health");
     let healthy = match net::request(http::Method::GET, &url, &[], Vec::new()) {
@@ -62,8 +62,66 @@ async fn health_check(port: u16) -> ! {
     std::process::exit(if healthy { 0 } else { 1 });
 }
 
+/// `activsync-auth <command>`, or `activsync auth <command>`.
+fn auth_command() -> Option<Option<String>> {
+    let mut args = std::env::args();
+    let program = args.next().unwrap_or_default();
+    let invoked_as_auth = Path::new(&program)
+        .file_name()
+        .is_some_and(|name| name == "activsync-auth");
+    if invoked_as_auth {
+        return Some(args.next());
+    }
+    match args.next().as_deref() {
+        Some("auth") => Some(args.next()),
+        _ => None,
+    }
+}
+
+fn run_auth_command(command: Option<String>) -> ! {
+    let Some(command) = command.filter(|c| c != "-h" && c != "--help") else {
+        print!("{}", auth_cli::usage());
+        std::process::exit(2);
+    };
+    let auth = AuthConfig::from_env().unwrap_or_else(|e| fail(&e));
+    let db_path = db::resolve_path(
+        env_value(&["ACTIVSYNC_DB_PATH", "G2S_DB_PATH"]),
+        false,
+        Path::exists,
+    );
+    let db = Db::open(&db_path)
+        .unwrap_or_else(|e| fail(&format!("could not open {}: {e}", db_path.display())));
+    let env = auth_cli::Environment {
+        auth_disabled: auth.disabled,
+        proxy: auth.proxy.as_ref(),
+        cost: auth.cost,
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64());
+    match auth_cli::run(
+        &db.lock(),
+        &command,
+        &env,
+        |p: &str| rpassword::prompt_password(p),
+        now,
+    ) {
+        Ok(message) => {
+            println!("{message}");
+            std::process::exit(0);
+        }
+        Err(problem) => {
+            eprintln!("{problem}");
+            std::process::exit(1);
+        }
+    }
+}
+
 #[tokio::main]
 async fn main() {
+    if let Some(command) = auth_command() {
+        run_auth_command(command);
+    }
     let port: u16 = std::env::var("PORT")
         .ok()
         .map(|p| p.parse().unwrap_or_else(|_| fail("PORT must be a number")))
@@ -165,7 +223,7 @@ async fn main() {
     };
     log_info!(
         "main",
-        "ActivSync (Rust, {mode}) listening on http://{addr} using {}",
+        "ActivSync ({mode}) listening on http://{addr} using {}",
         db_path.display()
     );
     let (signalled_tx, signalled_rx) = tokio::sync::oneshot::channel::<()>();

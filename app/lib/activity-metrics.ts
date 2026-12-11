@@ -64,7 +64,7 @@ export function isPublishableStatus(status: PublishStatus): boolean {
 }
 
 /**
- * Excludable per the server's own rule — `api_routes.py`'s exclude endpoint
+ * Excludable per the server's own rule — `rust/src/routes.rs`'s exclude endpoint
  * answers 409 "Only pending, held, or missing activities can be excluded"
  * for anything else.
  *

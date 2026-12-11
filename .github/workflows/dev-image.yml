@@ -22,60 +22,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  publish:
-    if: github.event_name != 'delete'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v7
-      - name: Resolve branch tag
-        id: tag
-        env:
-          BRANCH: ${{ github.ref_name }}
-        run: echo "tag=$(scripts/dev-image-tag.sh "$BRANCH")" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Docker metadata
-        id: meta
-        uses: docker/metadata-action@v6
-        with:
-          images: ghcr.io/${{ github.repository }}
-          # Never touches `latest` or the semver tags.
-          tags: type=raw,value=${{ steps.tag.outputs.tag }}
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            VERSION=${{ steps.tag.outputs.tag }}
-            REVISION=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      # Each push moves the branch tag, stranding the previous multi-arch
-      # children. The age floor keeps this run from deleting children another
-      # branch's build has pushed but not yet tied to its index manifest.
-      - name: Prune orphaned image versions
-        uses: dataaxiom/ghcr-cleanup-action@v1.2.2
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          delete-untagged: true
-          older-than: 1 hour
-
-  # The Rust server's image, under the branch tag plus `-rust`. Each platform
-  # builds on its own native runner: compiling BoringSSL and the server under
-  # QEMU takes over an hour.
-  build-rust:
+  # Each platform builds on its own native runner: compiling BoringSSL and the
+  # server under QEMU takes over an hour.
+  build:
     if: github.event_name != 'delete'
     strategy:
       matrix:
@@ -99,7 +48,7 @@ jobs:
         id: tag
         env:
           BRANCH: ${{ github.ref_name }}
-        run: echo "tag=$(scripts/dev-image-tag.sh "$BRANCH")-rust" >> "$GITHUB_OUTPUT"
+        run: echo "tag=$(scripts/dev-image-tag.sh "$BRANCH")" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
         with:
@@ -110,20 +59,19 @@ jobs:
         id: build
         with:
           context: .
-          file: rust/Dockerfile
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,name-canonical=true,push=true
           build-args: |
             VERSION=${{ steps.tag.outputs.tag }}
             REVISION=${{ github.sha }}
-          cache-from: type=gha,scope=rust-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=rust-${{ matrix.arch }}
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
       - name: Export digest
         id: digest
         run: echo "digest-${{ matrix.arch }}=${{ steps.build.outputs.digest }}" >> "$GITHUB_OUTPUT"
 
-  publish-rust:
-    needs: build-rust
+  publish:
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -135,13 +83,24 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Never touches `latest` or the semver tags.
       - name: Tie both platforms to the branch tag
         env:
           IMAGE: ghcr.io/${{ github.repository }}
-          TAG: ${{ needs.build-rust.outputs.tag }}
-          AMD64: ${{ needs.build-rust.outputs.digest-amd64 }}
-          ARM64: ${{ needs.build-rust.outputs.digest-arm64 }}
+          TAG: ${{ needs.build.outputs.tag }}
+          AMD64: ${{ needs.build.outputs.digest-amd64 }}
+          ARM64: ${{ needs.build.outputs.digest-arm64 }}
         run: docker buildx imagetools create -t "$IMAGE:$TAG" "$IMAGE@$AMD64" "$IMAGE@$ARM64"
+
+      # Each push moves the branch tag, stranding the previous multi-arch
+      # children. The age floor keeps this run from deleting children another
+      # branch's build has pushed but not yet tied to its index manifest.
+      - name: Prune orphaned image versions
+        uses: dataaxiom/ghcr-cleanup-action@v1.2.2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          delete-untagged: true
+          older-than: 1 hour
 
   remove-branch-tag:
     if: github.event_name == 'delete' && github.event.ref_type == 'branch'
@@ -159,4 +118,4 @@ jobs:
       - uses: dataaxiom/ghcr-cleanup-action@v1.2.2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          delete-tags: ${{ steps.tag.outputs.tag }},${{ steps.tag.outputs.tag }}-rust
+          delete-tags: ${{ steps.tag.outputs.tag }}

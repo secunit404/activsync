@@ -45,13 +45,10 @@ async fn the_browser_tab_and_home_screen_icons_need_no_sign_in() {
     );
     let app = build_app(state, None);
     for (path, file) in [
-        (
-            "/favicon.ico",
-            &include_bytes!("../../src/activsync/static/favicon.png")[..],
-        ),
+        ("/favicon.ico", &include_bytes!("../assets/favicon.png")[..]),
         (
             "/apple-touch-icon.png",
-            &include_bytes!("../../src/activsync/static/apple-touch-icon.png")[..],
+            &include_bytes!("../assets/apple-touch-icon.png")[..],
         ),
     ] {
         let request = Request::builder()

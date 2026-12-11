@@ -253,7 +253,7 @@ pub(crate) fn claim_owner(conn: &Connection, password_hash: &str, now: f64) -> D
     Ok(true)
 }
 
-fn stored_hash(conn: &Connection) -> DbResult<Option<String>> {
+pub(crate) fn stored_hash(conn: &Connection) -> DbResult<Option<String>> {
     Ok(owner(conn)?
         .get("password_hash")
         .and_then(Value::as_str)
@@ -342,7 +342,7 @@ fn reserve_attempt(conn: &Connection, now: f64) -> DbResult<i64> {
     Ok(wait)
 }
 
-fn reset_throttle(conn: &Connection) -> DbResult<()> {
+pub(crate) fn reset_throttle(conn: &Connection) -> DbResult<()> {
     db::set_config_value(
         conn,
         THROTTLE_KEY,

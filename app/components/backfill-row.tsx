@@ -12,7 +12,7 @@ export type BackfillItem = BackfillResult["items"][number];
 
 /**
  * A row's presentation kind — derived per item, never from a hardcoded
- * switch over `action`. `hevy_backfill.py` has more action values than
+ * switch over `action`. `rust/src/hevy_backfill.rs` has more action values than
  * "locked or not" (`already_tracked`, `needs_review`, `linked_existing`,
  * `waiting_watch`, `passive`, plus the three watch strategies), so the only
  * reliable signal for "will this attach to an existing Garmin activity or

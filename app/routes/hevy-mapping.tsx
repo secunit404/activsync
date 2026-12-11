@@ -229,7 +229,7 @@ function ExerciseMappingForm({
   // never turn true because a subcategory can never be chosen — `POST
   // /mappings/{id}` independently rejects every subcategory for such a
   // category too, since `SUBCATEGORY_NAMES.get(category, {})` is `{}`
-  // (`hevy_tools_api_routes.py`). Derived from the data, not a hardcoded
+  // (`rust/src/hevy_tools.rs`). Derived from the data, not a hardcoded
   // id list, since the taxonomy comes from Garmin and can change.
   //
   // Exception: if the exercise's already-saved mapping points at one of

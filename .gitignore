@@ -1,11 +1,6 @@
-# Python
+# Python (rust/assets/export_fit_profile.py only)
 .venv/
 __pycache__/
-*.pyc
-*.egg-info/
-.pytest_cache/
-.coverage
-htmlcov/
 
 # React / Node
 node_modules/
@@ -15,7 +10,6 @@ build/
 *.tsbuildinfo
 coverage/
 npm-debug.log*
-src/activsync/web/
 
 # Rust
 rust/target/

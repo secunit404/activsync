@@ -32,7 +32,7 @@ function useSortParam() {
  * the same URL on the next render.
  *
  * `newest` and `oldest` are the only orders the backend supports
- * (`api_routes.py`'s `SortOrder`), so this offers exactly those two.
+ * (`rust/src/routes.rs`'s `sort` check), so this offers exactly those two.
  * Shown from `sm:` up; `ActivitySortToggle` takes over below that.
  */
 export function ActivitySortSelect() {

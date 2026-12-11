@@ -47,7 +47,7 @@ vi.mock("@/lib/auth-api", async (importOriginal) => {
 // 152 uninteresting placeholders (all fall into the "Other" derived
 // category) plus two specifically-named, non-overlapping types so the
 // search test can filter unambiguously. 154 total, matching the real
-// Garmin taxonomy's size (src/activsync/dev_mock.py's
+// Garmin taxonomy's size (rust/src/mock.rs's
 // GARMIN_ACTIVITY_TYPE_KEYS) without needing the full real list here.
 const activityTypes: SettingsState["activityTypes"] = [
   ...Array.from({ length: 152 }, (_, index) => ({

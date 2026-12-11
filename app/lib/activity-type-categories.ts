@@ -1,5 +1,5 @@
 /**
- * Garmin's `fetch_activity_types` (src/activsync/garmin_client.py) returns a
+ * Garmin's `fetch_activity_types` (rust/src/garmin_client.rs) returns a
  * flat, alphabetically-sorted `{type_key, label}` list — there is no
  * category/parent field anywhere in the taxonomy it reads from, so the
  * design handoff's category headers ("RUNNING", "CYCLING", …) can't come

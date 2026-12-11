@@ -1,3 +1,4 @@
+pub mod auth_cli;
 pub mod auth_core;
 pub mod auth_guard;
 pub mod auth_routes;
@@ -344,8 +345,8 @@ fn api_router() -> Router<AppState> {
         .method_not_allowed_fallback(method_not_allowed)
 }
 
-const FAVICON: &[u8] = include_bytes!("../../src/activsync/static/favicon.png");
-const APPLE_TOUCH_ICON: &[u8] = include_bytes!("../../src/activsync/static/apple-touch-icon.png");
+const FAVICON: &[u8] = include_bytes!("../assets/favicon.png");
+const APPLE_TOUCH_ICON: &[u8] = include_bytes!("../assets/apple-touch-icon.png");
 
 /// With a built frontend in `web_dir`, every path outside the reserved
 /// prefixes falls back to its `index.html`.
