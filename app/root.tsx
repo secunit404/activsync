@@ -11,10 +11,21 @@ import {
 
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { Toaster } from "@/components/ui/sonner";
+import archivoLatin from "@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2?url";
+import jetbrainsMonoLatin from "@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2?url";
 import type { Route } from "./+types/root";
 import "./app.css";
 
+// A web font is only fetched once something on the page uses it, so without
+// this the mono columns first paint in the fallback font and the table
+// reflows when JetBrains Mono swaps in. Font preloads need `crossorigin` even
+// same-origin, or the browser fetches the file twice.
+const preloadFont = (href: string) =>
+  ({ rel: "preload", href, as: "font", type: "font/woff2", crossOrigin: "anonymous" }) as const;
+
 export const links: Route.LinksFunction = () => [
+  preloadFont(archivoLatin),
+  preloadFont(jetbrainsMonoLatin),
   { rel: "icon", href: "/favicon.ico" },
   {
     rel: "apple-touch-icon",
