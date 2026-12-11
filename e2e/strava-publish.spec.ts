@@ -2,8 +2,11 @@ import type { Page } from "@playwright/test";
 
 import { test, expect } from "./fixtures";
 
-// The tests below need the connections the first one makes.
-test.describe.configure({ mode: "serial" });
+// The tests below need the connections the first one makes. No retries: a
+// retry re-runs the group from the first test against a server the failed
+// attempt already connected and published on, so it can only fail, and its
+// errors bury the one that matters.
+test.describe.configure({ mode: "serial", retries: 0 });
 
 // The seeded e2e DB never sets `strava_tokens` or `garmin_credentials_verified`
 // (see `rust/src/seed.rs` — it inserts activity rows directly,
@@ -171,10 +174,16 @@ test("a publish still goes through after the page is closed inside the undo wind
 });
 
 async function tableLayout(page: Page) {
-  return page.getByTestId("activities-table").evaluate((table) => ({
-    columns: [...table.querySelectorAll("thead th")].map((th) => th.getBoundingClientRect().width),
-    rows: [...table.querySelectorAll("tbody tr")].map((tr) => tr.getBoundingClientRect().height),
-  }));
+  return page.getByTestId("activities-table").evaluate(async (table) => {
+    // Each navigation fetches JetBrains Mono again, and only once the table
+    // renders. Measured before it lands, the mono columns are still in the
+    // fallback font and every column shifts when it swaps in.
+    await document.fonts.ready;
+    return {
+      columns: [...table.querySelectorAll("thead th")].map((th) => th.getBoundingClientRect().width),
+      rows: [...table.querySelectorAll("tbody tr")].map((tr) => tr.getBoundingClientRect().height),
+    };
+  });
 }
 
 // Narrow enough that a row's reason wraps under its pill, which is where
