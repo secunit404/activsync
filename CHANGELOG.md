@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0](https://github.com/secunit404/activsync/compare/v0.4.3...v0.5.0) (2026-12-11)
+
+
+### Features
+
+* **docker:** the image runs the Rust server, replacing the Python one ([#130](https://github.com/secunit404/activsync/issues/130)) ([010e05f](https://github.com/secunit404/activsync/commit/010e05f9ba3e217e54039f5c5a391360ca5c95b4))
+
+
+### Miscellaneous
+
+* release 0.5.0 ([#138](https://github.com/secunit404/activsync/issues/138)) ([9063b26](https://github.com/secunit404/activsync/commit/9063b2647135aa2377d302da76a84ae30e986a90))
+
 ## [0.4.3](https://github.com/secunit404/activsync/compare/v0.4.2...v0.4.3) (2026-11-18)
 
 
