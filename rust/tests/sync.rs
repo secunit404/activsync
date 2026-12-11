@@ -141,11 +141,7 @@ fn rows(db: &Db) -> Vec<Value> {
     let mut stmt = conn
         .prepare("SELECT * FROM activities ORDER BY garmin_activity_id")
         .unwrap();
-    let names: Vec<String> = stmt
-        .column_names()
-        .into_iter()
-        .map(str::to_string)
-        .collect();
+    let names: Vec<String> = stmt.column_names().map(str::to_string).collect();
     stmt.query_map([], |row| {
         let mut object = serde_json::Map::new();
         for (index, name) in names.iter().enumerate() {

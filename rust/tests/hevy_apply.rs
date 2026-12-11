@@ -227,7 +227,7 @@ fn fake_garmin(
 
 fn rows(conn: &rusqlite::Connection, sql: &str) -> Vec<Value> {
     let mut stmt = conn.prepare(sql).unwrap();
-    let names: Vec<String> = stmt.column_names().into_iter().map(String::from).collect();
+    let names: Vec<String> = stmt.column_names().map(String::from).collect();
     stmt.query_map([], |row| {
         let mut map = serde_json::Map::new();
         for (i, name) in names.iter().enumerate() {

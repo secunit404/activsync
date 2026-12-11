@@ -55,7 +55,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
-use axum::http::{HeaderValue, Uri, header};
+use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use tower_http::services::ServeDir;
@@ -373,7 +373,8 @@ pub fn build_app(mut state: AppState, web_dir: Option<&Path>) -> Router {
             "/assets",
             Router::new()
                 .fallback_service(assets)
-                .layer(axum::middleware::map_response(text_charset)),
+                .layer(axum::middleware::map_response(text_charset))
+                .layer(axum::middleware::map_response(cache_hashed_asset)),
         );
     }
     let index = index.filter(|index| index.is_file()).map(Arc::new);
@@ -414,6 +415,20 @@ async fn spa(index: Option<Arc<PathBuf>>, uri: Uri) -> Response {
 }
 
 /// Starlette adds the charset to every `text/*` type it serves.
+// Vite puts a content hash in every file name under assets/, so a URL's
+// bytes never change. A 404 is left uncacheable: a file missing mid-deploy
+// must not stay missing in the browser for a year.
+async fn cache_hashed_asset(mut response: Response) -> Response {
+    let status = response.status();
+    if status.is_success() || status == StatusCode::NOT_MODIFIED {
+        response.headers_mut().insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("public, max-age=31536000, immutable"),
+        );
+    }
+    response
+}
+
 async fn text_charset(mut response: Response) -> Response {
     let text = response
         .headers()
