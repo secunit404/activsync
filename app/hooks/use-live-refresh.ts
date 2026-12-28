@@ -1,30 +1,46 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { useAuthStatus } from "@/hooks/use-auth-status";
 import { loginPath } from "@/lib/api";
-import { getAuthStatus } from "@/lib/auth-api";
+import { askUntilAnswered, retryDelay } from "@/lib/ask-until-answered";
 import { queryKeys } from "@/lib/query-keys";
 
-const MAX_RETRY_DELAY_MS = 30_000;
-
 /**
- * Subscribes to the server's refresh events while signed in. An EventSource
- * left alone retries a 401 forever, so on any error this closes the stream,
- * asks whether the session still exists, and either goes to /login or
- * reopens with backoff.
+ * Keeps the app in touch with the server. While signed in it subscribes to
+ * the refresh events; an EventSource left alone retries a 401 forever, so on
+ * any error this closes the stream, asks whether the session still exists,
+ * and either goes to /login or reopens. Everything is refetched after a
+ * reopen, since events sent in between are lost.
+ *
+ * It also recovers a first load that never got an auth status, for every
+ * route that waits on one.
+ *
+ * `reconnecting` turns true at the second unanswered question in a row, so a
+ * passing hiccup, such as a device waking up, is not announced.
  */
-export function useLiveRefresh() {
+export function useLiveRefresh(): { reconnecting: boolean } {
   const queryClient = useQueryClient();
   const status = useAuthStatus();
   const signedIn = status.data?.authenticated === true;
+  const firstLoadFailed = status.isLoadingError;
+  const [reconnecting, setReconnecting] = useState(false);
+
+  useEffect(() => {
+    if (!firstLoadFailed) return;
+    return askUntilAnswered({
+      startAfterMs: retryDelay(0),
+      onAnswer: (latest) => queryClient.setQueryData(queryKeys.authStatus, latest),
+    });
+  }, [queryClient, firstLoadFailed]);
 
   useEffect(() => {
     if (!signedIn) return;
     let source: EventSource | null = null;
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    let attempt = 0;
-    let stopped = false;
+    let stopAsking: (() => void) | undefined;
+    let reopenTimer: ReturnType<typeof setTimeout> | undefined;
+    let reopens = 0;
+    let missedEvents = false;
 
     const refreshQueries = () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.appState });
@@ -34,43 +50,51 @@ export function useLiveRefresh() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.hevyTools });
     };
 
-    const handleError = async () => {
+    const handleError = () => {
       source?.close();
-      const stillSignedIn = await queryClient
-        .fetchQuery({
-          queryKey: queryKeys.authStatus,
-          queryFn: ({ signal }) => getAuthStatus(signal),
-          staleTime: 0,
-        })
-        .then(
-          (latest) => latest.authenticated,
-          () => true,
-        );
-      if (stopped) return;
-      if (!stillSignedIn) {
-        const { pathname, search } = window.location;
-        window.location.assign(loginPath(`${pathname}${search}`));
-        return;
-      }
-      const delay = Math.min(1000 * 2 ** attempt, MAX_RETRY_DELAY_MS);
-      attempt += 1;
-      retryTimer = setTimeout(connect, delay);
+      missedEvents = true;
+      stopAsking = askUntilAnswered({
+        onFailure: (failures) => setReconnecting(failures > 1),
+        onAnswer: (latest, failures) => {
+          if (!latest.authenticated) {
+            const { pathname, search } = window.location;
+            window.location.assign(loginPath(`${pathname}${search}`));
+            return;
+          }
+          setReconnecting(false);
+          queryClient.setQueryData(queryKeys.authStatus, latest);
+          if (failures > 0) {
+            connect();
+            return;
+          }
+          // The server answers but the stream does not hold: pause here
+          // instead, or the two would chase each other without a break.
+          reopenTimer = setTimeout(connect, retryDelay(reopens));
+          reopens += 1;
+        },
+      });
     };
 
     function connect() {
       source = new EventSource("/api/events");
       source.addEventListener("open", () => {
-        attempt = 0;
+        reopens = 0;
+        if (!missedEvents) return;
+        missedEvents = false;
+        void queryClient.invalidateQueries();
       });
       source.addEventListener("refresh", refreshQueries);
-      source.addEventListener("error", () => void handleError());
+      source.addEventListener("error", handleError);
     }
 
     connect();
     return () => {
-      stopped = true;
-      clearTimeout(retryTimer);
+      stopAsking?.();
+      clearTimeout(reopenTimer);
       source?.close();
+      setReconnecting(false);
     };
   }, [queryClient, signedIn]);
+
+  return { reconnecting };
 }

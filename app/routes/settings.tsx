@@ -57,7 +57,7 @@ export default function Settings() {
       </SettingsShell>
     );
   }
-  if (settings.isError) {
+  if (settings.isLoadingError) {
     return (
       <SettingsShell
         development={false}

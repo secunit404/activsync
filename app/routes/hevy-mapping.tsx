@@ -45,7 +45,7 @@ type SaveRequest = {
  * its own `getHevyTools` query against the same `queryKeys.hevyTools` key the
  * hub already fetched. The hub gates its `<Outlet />` on that query
  * resolving, so by the time this route can mount the data is already cached —
- * the `isPending`/`isError` branches below exist for completeness (a hot
+ * the `isPending`/`isLoadingError` branches below exist for completeness (a hot
  * reload, a future consumer that doesn't gate the same way) rather than a
  * path normal navigation exercises.
  */
@@ -128,7 +128,7 @@ export default function HevyMapping() {
     );
   }
 
-  if (tools.isError) {
+  if (tools.isLoadingError) {
     return (
       <ResponsiveOverlay
         open

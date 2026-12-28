@@ -97,7 +97,7 @@ export default function Activities() {
     enabled: view !== null,
   });
 
-  if (appState.isError || activities.isError) {
+  if (appState.isLoadingError || activities.isLoadingError) {
     // Either query's error can be an ApiError (the backend responded with a
     // non-2xx status and a `detail`) or a plain fetch failure (the request
     // never reached the backend at all) — ConnectionError needs to tell

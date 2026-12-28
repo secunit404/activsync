@@ -59,7 +59,7 @@ export default function Login() {
       </LoginCard>
     );
   }
-  if (status.isError) {
+  if (status.isLoadingError) {
     return (
       <LoginCard>
         <Alert variant="destructive">

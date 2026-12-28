@@ -6,12 +6,14 @@ import { AppRail } from "@/components/app-rail";
 import { AppTabBar } from "@/components/app-tab-bar";
 import { AppVersionFooter } from "@/components/app-version-footer";
 import { AuthDisabledBanner } from "@/components/auth-disabled-banner";
+import { ConnectionError } from "@/components/connection-error";
+import { PrefetchPages } from "@/components/prefetch-pages";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { SignOutButton } from "@/components/sign-out-button";
 import { Spinner } from "@/components/ui/spinner";
 import { useAuthStatus } from "@/hooks/use-auth-status";
 import { usePrefetchTabs } from "@/hooks/use-prefetch-tabs";
-import { getAppState, loginPath } from "@/lib/api";
+import { ApiError, getAppState, loginPath } from "@/lib/api";
 import type { AuthStatus } from "@/lib/auth-api";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -31,11 +33,16 @@ export default function AppLayout() {
       </div>
     );
   }
-  if (status.isError) {
+  if (status.isLoadingError) {
+    const apiError = status.error instanceof ApiError ? status.error : undefined;
     return (
-      <div className="grid min-h-screen place-items-center bg-background px-4 text-center text-sm text-muted-foreground">
-        Couldn’t reach ActivSync: {status.error.message}
-      </div>
+      <main className="grid min-h-screen place-items-center bg-background px-4">
+        <ConnectionError
+          status={apiError?.status}
+          detail={apiError?.message}
+          onRetry={() => status.refetch()}
+        />
+      </main>
     );
   }
   if (!status.data.ownerClaimed && !status.data.authDisabled) {
@@ -71,6 +78,7 @@ function SignedInLayout({ status }: { status: AuthStatus }) {
 
   return (
     <div className="min-h-screen bg-background">
+      <PrefetchPages />
       <SkipToContent />
       <PullToRefresh />
       {status.authDisabled ? (

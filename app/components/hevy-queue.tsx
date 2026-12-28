@@ -450,7 +450,7 @@ function WorkoutDetails({ item, onClose }: { item: HevyQueueItem; onClose: () =>
         <div className="flex min-h-40 items-center justify-center" aria-label="Loading workout">
           <Spinner />
         </div>
-      ) : detail.isError ? (
+      ) : detail.isLoadingError ? (
         <p className="text-sm text-destructive">{detail.error.message}</p>
       ) : (
         <HevyWorkoutDetailContent detail={detail.data} />
