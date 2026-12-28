@@ -47,6 +47,7 @@ const run: Activity = {
   garminUrl: "https://connect.garmin.com/modern/activity/12345",
   stravaUrl: null,
   hevyBadge: null,
+  hevyWait: null,
   publishScheduledAt: null,
   publishPhase: null,
   detail: {
@@ -72,6 +73,7 @@ const lift: Activity = {
   garminUrl: "https://connect.garmin.com/modern/activity/999",
   stravaUrl: "https://www.strava.com/activities/55",
   hevyBadge: "replace",
+  hevyWait: null,
   publishScheduledAt: null,
   publishPhase: null,
   detail: {

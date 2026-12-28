@@ -103,6 +103,7 @@ const oneActivity: Activity = {
   garminUrl: "https://connect.garmin.com/modern/activity/12345",
   stravaUrl: null,
   hevyBadge: null,
+  hevyWait: null,
   publishScheduledAt: null,
   publishPhase: null,
   detail: activityDetail,
@@ -556,6 +557,33 @@ test("a row the server is publishing reads PUBLISHING… and is left out of a bu
   await userEvent.click(screen.getAllByRole("checkbox", { name: /Morning run/ })[0]);
 
   expect(screen.queryByRole("button", { name: /Publish 1/ })).not.toBeInTheDocument();
+});
+
+test("a bulk publish leaves out rows Hevy blocks, but not one waiting for a Hevy check", async () => {
+  schedulePublishActivities.mockRejectedValueOnce(new Error("not sent"));
+  const blocked: Activity = {
+    ...oneActivity,
+    garminActivityId: 501,
+    title: "Undecided lift",
+    hevyWait: "decision",
+  };
+  const unchecked: Activity = {
+    ...oneActivity,
+    garminActivityId: 502,
+    title: "Unchecked lift",
+    hevyWait: "check",
+  };
+  renderAt("/", { ...activities, items: [blocked, unchecked] });
+  await userEvent.click(screen.getAllByRole("checkbox", { name: /Undecided lift/ })[0]);
+  for (const button of screen.getAllByRole("button", { name: "Publish 0" })) {
+    expect(button).toBeDisabled();
+  }
+
+  await userEvent.click(screen.getAllByRole("checkbox", { name: /Unchecked lift/ })[0]);
+  expect(screen.getAllByText("2 selected").length).toBeGreaterThan(0);
+  await userEvent.click(screen.getAllByRole("button", { name: "Publish 1" })[0]);
+
+  await waitFor(() => expect(schedulePublishActivities).toHaveBeenCalledWith([502]));
 });
 
 test("excluding the selection calls excludeActivity for each selected id and clears the selection", async () => {

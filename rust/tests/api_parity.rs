@@ -535,7 +535,7 @@ async fn a_bulk_publish_reports_what_hevy_blocked() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["message"], "Published 1; 1 blocked by Hevy sync");
+    assert_eq!(body["message"], "Published 1; 1 waiting on Hevy");
     assert_eq!(
         (body["severity"].as_str(), body["blockedCount"].as_i64()),
         (Some("warning"), Some(1))
@@ -543,12 +543,9 @@ async fn a_bulk_publish_reports_what_hevy_blocked() {
 
     let (status, body) = call(&h.app, Method::POST, "/api/v1/activities/2/publish", None).await;
     assert_eq!(status, StatusCode::CONFLICT);
-    assert!(
-        body["detail"]
-            .as_str()
-            .unwrap()
-            .starts_with("Activity was blocked by Hevy sync: hevy workout h1 is "),
-        "{body}"
+    assert_eq!(
+        body["detail"],
+        "Not published: its Hevy workout is still syncing."
     );
 }
 

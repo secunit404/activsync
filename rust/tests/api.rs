@@ -696,7 +696,7 @@ async fn bulk_publish_reports_hevy_block_and_skips() {
     assert_eq!(
         done["result"],
         json!({
-            "message": "Published 1; 1 blocked by Hevy sync; 1 no longer publishable",
+            "message": "Published 1; 1 waiting on Hevy; 1 no longer publishable",
             "severity": "warning", "publishedCount": 1, "failedCount": 0, "blockedCount": 1
         })
     );

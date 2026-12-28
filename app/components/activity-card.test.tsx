@@ -47,6 +47,7 @@ const run: Activity = {
   garminUrl: "https://connect.garmin.com/modern/activity/12345",
   stravaUrl: null,
   hevyBadge: null,
+  hevyWait: null,
   publishScheduledAt: null,
   publishPhase: null,
   detail: {
