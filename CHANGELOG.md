@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.5.1](https://github.com/secunit404/activsync/compare/v0.5.0...v0.5.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **activities:** activities waiting on Hevy say so instead of promising to publish ([ea65a46](https://github.com/secunit404/activsync/commit/ea65a46833326455ceef6f0992604f220292ffb4))
+* **activities:** long titles no longer push the status column off screen on tablets ([ea65a46](https://github.com/secunit404/activsync/commit/ea65a46833326455ceef6f0992604f220292ffb4))
+* **activities:** long type names no longer push the status column off screen on tablets ([ea65a46](https://github.com/secunit404/activsync/commit/ea65a46833326455ceef6f0992604f220292ffb4))
+* **hevy:** connecting Hevy in Settings turns its sync on ([ea65a46](https://github.com/secunit404/activsync/commit/ea65a46833326455ceef6f0992604f220292ffb4))
+* **hevy:** matched workouts wait for your review by default, as the README says ([ea65a46](https://github.com/secunit404/activsync/commit/ea65a46833326455ceef6f0992604f220292ffb4))
+* **settings:** a wrong Garmin code or Hevy key shows an error instead of reloading the page ([ea65a46](https://github.com/secunit404/activsync/commit/ea65a46833326455ceef6f0992604f220292ffb4))
+* **settings:** links to a settings section open at that section ([#162](https://github.com/secunit404/activsync/issues/162)) ([cdf9100](https://github.com/secunit404/activsync/commit/cdf9100c4a46f3d36a0b6f8a582a70505e59f7ff))
+* **ui:** leaving with unsaved changes asks first ([ea65a46](https://github.com/secunit404/activsync/commit/ea65a46833326455ceef6f0992604f220292ffb4))
+* **ui:** publishing, Hevy merges and Strava outages no longer repeat the same message ([#152](https://github.com/secunit404/activsync/issues/152)) ([60fbcd2](https://github.com/secunit404/activsync/commit/60fbcd29fa07cc690c73675e4c779f406a1b8bb3))
+* **ui:** the activities table no longer shifts when its font finishes loading ([#140](https://github.com/secunit404/activsync/issues/140)) ([b54f807](https://github.com/secunit404/activsync/commit/b54f8072b74b897003eafaf983d129c89de81d39))
+* **ui:** the app reconnects by itself after a restart or lost connection ([ea65a46](https://github.com/secunit404/activsync/commit/ea65a46833326455ceef6f0992604f220292ffb4))
+
+
+### Performance Improvements
+
+* **ui:** the app opens faster by reusing cached scripts, styles and fonts ([#141](https://github.com/secunit404/activsync/issues/141)) ([ec7e124](https://github.com/secunit404/activsync/commit/ec7e1247c57611c92b160e4ca81a30679463cd4c))
+
 ## [0.5.0](https://github.com/secunit404/activsync/compare/v0.4.3...v0.5.0) (2026-12-11)
 
 
