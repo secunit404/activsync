@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { useAuthAction } from "@/hooks/use-auth-action";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import {
   getOidcConfig,
   removeOidcConfig,
@@ -84,6 +85,17 @@ function OidcForm({ config, onDone }: { config: OidcConfig; onDone: () => void }
     config.hasSecret &&
     issuer.trim().replace(/\/+$/, "") === config.issuer &&
     clientId.trim() === config.clientId;
+  // Not the password: a browser may fill that in by itself.
+  useUnsavedChanges({
+    dirty:
+      displayName !== config.displayName ||
+      issuer !== config.issuer ||
+      clientId !== config.clientId ||
+      clientSecret !== "" ||
+      scopes !== config.scopes ||
+      autoRedirect !== config.autoRedirect,
+    saving: save.isPending,
+  });
 
   return (
     <form

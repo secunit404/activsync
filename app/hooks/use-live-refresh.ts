@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { useAuthStatus } from "@/hooks/use-auth-status";
-import { loginPath } from "@/lib/api";
+import { leaveForLogin } from "@/lib/api";
 import { askUntilAnswered, retryDelay } from "@/lib/ask-until-answered";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -57,8 +57,7 @@ export function useLiveRefresh(): { reconnecting: boolean } {
         onFailure: (failures) => setReconnecting(failures > 1),
         onAnswer: (latest, failures) => {
           if (!latest.authenticated) {
-            const { pathname, search } = window.location;
-            window.location.assign(loginPath(`${pathname}${search}`));
+            leaveForLogin();
             return;
           }
           setReconnecting(false);

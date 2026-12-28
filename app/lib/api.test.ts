@@ -11,6 +11,7 @@ import {
   schedulePublishActivity,
 } from "@/lib/api";
 import { login } from "@/lib/auth-api";
+import { dropForm, holdForm } from "@/lib/unsaved-changes";
 
 /**
  * Every component test mocks `@/lib/api`, so nothing else checks that the
@@ -169,6 +170,21 @@ describe("signed-out handling", () => {
     await expect(getAppState()).rejects.toMatchObject({ status: 401 });
 
     expect(assign).toHaveBeenCalledWith("/login?next=%2Fhevy%2Fmappings%3Fq%3Drow");
+  });
+
+  it("skips the browser's question about unsaved changes on a 401", async () => {
+    stubLocation("/settings");
+    mockFetch({ ok: false, status: 401, json: async () => ({ detail: "Not signed in" }) });
+    const form = { saving: true, staysOpen: () => false };
+    holdForm("settings", form);
+
+    await expect(getAppState()).rejects.toMatchObject({ status: 401 });
+    holdForm("settings", { ...form, saving: false });
+
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    dropForm("settings");
+    expect(unload.defaultPrevented).toBe(false);
   });
 
   it("leaves auth endpoints' own 401s to the caller", async () => {

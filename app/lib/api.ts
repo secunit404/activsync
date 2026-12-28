@@ -1,3 +1,5 @@
+import { leavePageWithoutAsking } from "@/lib/unsaved-changes";
+
 export type SetupStep = "account" | "garmin" | "strava" | "hevy" | "syncing";
 export type PublishStatus =
   | "pending"
@@ -379,10 +381,10 @@ export function loginPath(next: string): string {
  * A 401 from anything but the auth endpoints means the session ended. A full
  * navigation, not a router push, so the in-memory query cache goes with it.
  */
-function leaveForLogin() {
+export function leaveForLogin() {
   const { pathname, search } = window.location;
   if (pathname === "/login") return;
-  window.location.assign(loginPath(`${pathname}${search}`));
+  leavePageWithoutAsking(loginPath(`${pathname}${search}`));
 }
 
 export function getAppState(signal?: AbortSignal): Promise<AppState> {
