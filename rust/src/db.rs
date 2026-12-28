@@ -7,6 +7,8 @@ use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde_json::Value;
 
+mod migrations;
+
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS activities (
     garmin_activity_id INTEGER PRIMARY KEY,
@@ -162,13 +164,48 @@ CREATE TABLE IF NOT EXISTS hevy_events_seen (
 
 pub type DbResult<T> = rusqlite::Result<T>;
 
+#[derive(Debug)]
+pub enum OpenError {
+    Sqlite(rusqlite::Error),
+    SchemaTooNew { found: u32, supported: u32 },
+}
+
+impl std::fmt::Display for OpenError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Sqlite(e) => e.fmt(f),
+            Self::SchemaTooNew { found, supported } => write!(
+                f,
+                "This database was written by a newer ActivSync (schema {found}); \
+                 this version understands up to schema {supported}. Run the newer \
+                 image, or restore a backup from before the upgrade."
+            ),
+        }
+    }
+}
+
+impl std::error::Error for OpenError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Sqlite(e) => Some(e),
+            Self::SchemaTooNew { .. } => None,
+        }
+    }
+}
+
+impl From<rusqlite::Error> for OpenError {
+    fn from(e: rusqlite::Error) -> Self {
+        Self::Sqlite(e)
+    }
+}
+
 /// One shared connection behind a mutex: every holder takes it for a single
 /// short unit of work.
 #[derive(Clone)]
 pub struct Db(Arc<Mutex<Connection>>);
 
 impl Db {
-    pub fn open(path: &Path) -> DbResult<Self> {
+    pub fn open(path: &Path) -> Result<Self, OpenError> {
         if let Some(parent) = path.parent()
             && !parent.as_os_str().is_empty()
         {
@@ -178,13 +215,15 @@ impl Db {
     }
 
     pub fn open_in_memory() -> DbResult<Self> {
-        Self::init(Connection::open_in_memory()?)
+        Self::init(Connection::open_in_memory()?).map_err(|e| match e {
+            OpenError::Sqlite(e) => e,
+            OpenError::SchemaTooNew { .. } => unreachable!("a fresh database is never too new"),
+        })
     }
 
-    fn init(conn: Connection) -> DbResult<Self> {
+    fn init(mut conn: Connection) -> Result<Self, OpenError> {
+        migrations::run(&mut conn, migrations::STEPS)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
-        conn.execute_batch(SCHEMA)?;
-        migrate(&conn)?;
         Ok(Self(Arc::new(Mutex::new(conn))))
     }
 
@@ -193,33 +232,6 @@ impl Db {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
-}
-
-fn columns(conn: &Connection, table: &str) -> DbResult<Vec<String>> {
-    let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
-    let names = stmt.query_map([], |row| row.get::<_, String>("name"))?;
-    names.collect()
-}
-
-fn migrate(conn: &Connection) -> DbResult<()> {
-    for (table, column, definition) in [
-        ("activities", "garmin_data", "TEXT NOT NULL DEFAULT '{}'"),
-        ("activities", "hold_reason", "TEXT"),
-        ("hevy_workouts", "lease_owner", "TEXT"),
-        ("hevy_operations", "generated_calories", "REAL"),
-        ("hevy_operations", "generated_avg_hr", "REAL"),
-    ] {
-        if !columns(conn, table)?.iter().any(|c| c == column) {
-            conn.execute(
-                &format!("ALTER TABLE {table} ADD COLUMN {column} {definition}"),
-                [],
-            )?;
-        }
-    }
-    conn.execute("DROP TABLE IF EXISTS sessions", [])?;
-    conn.execute("DELETE FROM app_config WHERE key = 'auth'", [])?;
-    conn.execute("DELETE FROM auth_sessions WHERE method = 'strava'", [])?;
-    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq)]
