@@ -253,7 +253,7 @@ test("pending and its empty state promise nothing while Strava is disconnected",
     connections: { ...connected.connections, broken: ["strava"] },
   });
   expect(screen.getByRole("radiogroup", { name: "Show activities" })).toHaveAccessibleDescription(
-    "Publishes to Strava once Strava is reconnected.",
+    "Waiting to publish.",
   );
   expect(
     screen.getByText(

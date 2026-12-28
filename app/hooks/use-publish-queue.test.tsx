@@ -38,6 +38,11 @@ function scheduled(batchId: string): PublishScheduled {
   };
 }
 
+const hike = { garminActivityId: 1, title: "Mountain hike" };
+const ride = { garminActivityId: 2, title: "Saturday ride" };
+const swim = { garminActivityId: 3, title: "Pool intervals" };
+const run = { garminActivityId: 7, title: "Morning run" };
+
 const publishedTwo = {
   message: "Published 2 activities to Strava",
   severity: "success" as const,
@@ -75,7 +80,7 @@ function renderQueue() {
 test("a bulk publish is scheduled on the server at once and reports the outcome after the window", async () => {
   const { result } = renderQueue();
 
-  act(() => result.current.publishMany([1, 2]));
+  act(() => result.current.publishMany([hike, ride]));
 
   expect(await screen.findByText("Publishing 2 to Strava…")).toBeInTheDocument();
   expect(schedulePublishActivities).toHaveBeenCalledWith([1, 2]);
@@ -99,7 +104,7 @@ test("a zero undo window skips the Undo toast and goes straight to sending", asy
   });
   const { result } = renderQueue();
 
-  act(() => result.current.publishOne(7));
+  act(() => result.current.publishOne(run));
   await act(() => vi.advanceTimersByTimeAsync(0));
 
   expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
@@ -108,23 +113,22 @@ test("a zero undo window skips the Undo toast and goes straight to sending", asy
   expect(result.current.queued.size).toBe(0);
 });
 
-test("the queue exposes the undo window the server applied", async () => {
+test("the countdown uses the undo window the server applied", async () => {
   schedulePublishActivity.mockResolvedValue({ ...scheduled("one"), undoWindowMs: 10000 });
   const { result } = renderQueue();
 
-  act(() => result.current.publishOne(7));
+  act(() => result.current.publishOne(run));
   await screen.findByRole("button", { name: "Undo" });
 
-  expect(result.current.undoWindows.get(7)).toBe(10000);
   expect(screen.getByText("Sends in 10 seconds unless you undo.")).toBeInTheDocument();
 });
 
-test("a single publish schedules through the single-activity endpoint", async () => {
+test("a single publish names the activity and schedules through the single-activity endpoint", async () => {
   const { result } = renderQueue();
 
-  act(() => result.current.publishOne(7));
+  act(() => result.current.publishOne(run));
 
-  expect(await screen.findByText("Publishing to Strava…")).toBeInTheDocument();
+  expect(await screen.findByText("Publishing Morning run to Strava…")).toBeInTheDocument();
   expect(schedulePublishActivity).toHaveBeenCalledWith(7);
   expect(schedulePublishActivities).not.toHaveBeenCalled();
 });
@@ -133,7 +137,7 @@ test("Undo in the toast cancels the publish on the server", async () => {
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   const { result } = renderQueue();
 
-  act(() => result.current.publishOne(7));
+  act(() => result.current.publishOne(run));
   await user.click(await screen.findByRole("button", { name: "Undo" }));
   await act(() => vi.advanceTimersByTimeAsync(PUBLISH_UNDO_WINDOW_MS * 2));
 
@@ -143,12 +147,21 @@ test("Undo in the toast cancels the publish on the server", async () => {
   expect(result.current.queued.size).toBe(0);
 });
 
+test("a bulk publish of one row names it, like a publish from the detail view", async () => {
+  const { result } = renderQueue();
+
+  act(() => result.current.publishMany([ride]));
+
+  expect(await screen.findByText("Publishing Saturday ride to Strava…")).toBeInTheDocument();
+  expect(schedulePublishActivities).toHaveBeenCalledWith([2]);
+});
+
 test("undo by activity id cancels only the batch holding that activity", async () => {
   const { result } = renderQueue();
 
   act(() => {
-    result.current.publishMany([1, 2]);
-    result.current.publishOne(3);
+    result.current.publishMany([hike, ride]);
+    result.current.publishOne(swim);
   });
   await act(() => vi.advanceTimersByTimeAsync(10));
   act(() => result.current.undo(2));
@@ -165,7 +178,7 @@ test("Undo pressed before the server answered cancels as soon as it does", async
   schedulePublishActivity.mockReturnValue(new Promise((r) => (resolveSchedule = r)));
   const { result } = renderQueue();
 
-  act(() => result.current.publishOne(7));
+  act(() => result.current.publishOne(run));
   expect(result.current.queued.get(7)).toBe("waiting");
   act(() => result.current.undo(7));
   await act(async () => resolveSchedule(scheduled("one")));
@@ -179,25 +192,26 @@ test("a failed schedule shows the error and leaves nothing queued", async () => 
   schedulePublishActivity.mockRejectedValue(new TypeError("Failed to fetch"));
   const { result } = renderQueue();
 
-  act(() => result.current.publishOne(7));
+  act(() => result.current.publishOne(run));
 
   expect(await screen.findByText("Failed to fetch")).toBeInTheDocument();
   expect(result.current.queued.size).toBe(0);
-  expect(screen.queryByText("Publishing to Strava…")).not.toBeInTheDocument();
+  expect(screen.queryByText("Publishing Morning run to Strava…")).not.toBeInTheDocument();
 });
 
-test("a publish the server could not send shows its error", async () => {
+test("a publish the server could not send shows its error and which activity it was", async () => {
   getPublishBatch.mockResolvedValue(
     done("one", { result: null, error: "Could not publish activity: Strava is down" }),
   );
   const { result } = renderQueue();
 
-  act(() => result.current.publishOne(7));
+  act(() => result.current.publishOne(run));
   await act(() => vi.advanceTimersByTimeAsync(PUBLISH_UNDO_WINDOW_MS));
 
   expect(
     await screen.findByText("Could not publish activity: Strava is down"),
   ).toBeInTheDocument();
+  expect(screen.getByText("Morning run")).toBeInTheDocument();
   expect(result.current.queued.size).toBe(0);
 });
 
@@ -208,7 +222,7 @@ test("an undo the server refuses as too late is reported and the publish is foll
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   const { result } = renderQueue();
 
-  act(() => result.current.publishMany([1, 2]));
+  act(() => result.current.publishMany([hike, ride]));
   await user.click(await screen.findByRole("button", { name: "Undo" }));
 
   expect(
@@ -228,7 +242,7 @@ test("while the server is sending the rows read as sending and the toast offers 
   });
   const { result } = renderQueue();
 
-  act(() => result.current.publishMany([1, 2]));
+  act(() => result.current.publishMany([hike, ride]));
   await act(() => vi.advanceTimersByTimeAsync(PUBLISH_UNDO_WINDOW_MS + 50));
 
   expect(result.current.queued.get(2)).toBe("sending");
@@ -246,7 +260,7 @@ test("a batch undone from another device reads as not published", async () => {
   getPublishBatch.mockRejectedValue(new ApiError("Nothing is publishing under that id.", 404));
   const { result } = renderQueue();
 
-  act(() => result.current.publishOne(7));
+  act(() => result.current.publishOne(run));
   await act(() => vi.advanceTimersByTimeAsync(PUBLISH_UNDO_WINDOW_MS));
 
   expect(await screen.findByText("Not published")).toBeInTheDocument();

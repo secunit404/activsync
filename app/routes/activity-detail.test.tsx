@@ -375,7 +375,7 @@ test("disables Publish when Strava is disconnected, and says how to fix it", () 
     "/settings#connections",
   );
   expect(screen.getByTestId("activity-status-line")).toHaveTextContent(
-    "Publishes to Strava once Strava is reconnected.",
+    "PENDINGWaiting to publish.",
   );
 });
 
@@ -384,19 +384,17 @@ test("a connected Strava shows no reconnect line", () => {
   expect(screen.queryByRole("link", { name: "Reconnect Strava" })).not.toBeInTheDocument();
 });
 
-test("publishing schedules it on the server and offers Undo publish for the window", async () => {
+test("publishing schedules it on the server and closes back to the same filtered list", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   try {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    renderDetail(fixture);
+    const { router } = renderDetail(fixture, { listSearch: "status=all&page=2" });
     await user.click(screen.getAllByRole("button", { name: /Publish/ })[0]);
 
     expect(schedulePublishActivity).toHaveBeenCalledWith(12345);
-    expect(screen.getAllByRole("button", { name: "Undo publish" }).length).toBeGreaterThan(0);
-    expect(screen.getByRole("status")).toHaveTextContent(/Publishing to Strava in 5 seconds/);
-    for (const button of screen.getAllByRole("button", { name: "Exclude" })) {
-      expect(button).toBeDisabled();
-    }
+    expect(router.state.location.pathname).toBe("/");
+    expect(router.state.location.search).toBe("?status=all&page=2");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(getPublishBatch).not.toHaveBeenCalled();
 
     await act(() => vi.advanceTimersByTimeAsync(PUBLISH_UNDO_WINDOW_MS));
@@ -407,12 +405,16 @@ test("publishing schedules it on the server and offers Undo publish for the wind
   }
 });
 
-test("Undo publish in the overlay cancels on the server", async () => {
+test("reopening an activity that is still waiting offers Undo publish, which cancels on the server", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   try {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    renderDetail(fixture);
+    const { router } = renderDetail(fixture);
     await user.click(screen.getAllByRole("button", { name: /Publish/ })[0]);
+    await act(() => router.navigate("/12345"));
+    for (const button of screen.getAllByRole("button", { name: "Exclude" })) {
+      expect(button).toBeDisabled();
+    }
     await user.click(screen.getAllByRole("button", { name: "Undo publish" })[0]);
 
     await act(() => vi.advanceTimersByTimeAsync(PUBLISH_UNDO_WINDOW_MS * 2));

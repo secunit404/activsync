@@ -90,7 +90,7 @@ test("connecting Strava in mock mode and publishing an activity succeeds end to 
   await bulkActionBar.getByRole("button", { name: /^Publish/ }).click();
 
   const toastRegion = page.getByRole("status", { name: /notifications/i });
-  await expect(toastRegion).toContainText("Publishing to Strava…");
+  await expect(toastRegion).toContainText("Publishing Saturday ride #2 to Strava…");
   await expect(row.getByText("PUBLISHING…", { exact: true })).toBeVisible();
   // The server sends it once the 5s undo window has elapsed.
   await expect(toastRegion).toContainText(/Published 1 activity to Strava/i, {
@@ -111,6 +111,27 @@ function tableRow(page: Page, title: string) {
   return page.getByTestId("activities-table").locator("tr", { hasText: title });
 }
 
+test("Publish closes the detail view, leaving one Undo and focus on the row", async ({ page }) => {
+  const link = page.getByRole("link", { name: "Rowing intervals #1", exact: true });
+  await link.click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Publish to Strava" })
+    .locator("visible=true")
+    .click();
+
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/\?status=all$/);
+  await expect(link).toBeFocused();
+  await expect(
+    tableRow(page, "Rowing intervals #1").getByText("PUBLISHING…", { exact: true }),
+  ).toBeVisible();
+  const undo = page.getByRole("button", { name: /^Undo/ });
+  await expect(undo).toHaveCount(1);
+  await undo.click();
+  await expect(page.getByRole("status", { name: /notifications/i })).toContainText("Not published");
+});
+
 test("a publish still goes through when the page is reloaded inside the undo window", async ({
   page,
 }) => {
@@ -118,12 +139,13 @@ test("a publish still goes through when the page is reloaded inside the undo win
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Publish to Strava" }).locator("visible=true").click();
   await expect(page.getByRole("status", { name: /notifications/i })).toContainText(
-    "Publishing to Strava…",
+    "Publishing Forest trail run #2 to Strava…",
   );
 
   await page.reload();
+  await page.getByRole("link", { name: "Forest trail run #2", exact: true }).click();
 
-  const statusLine = page.getByRole("dialog").getByTestId("activity-status-line");
+  const statusLine = dialog.getByTestId("activity-status-line");
   await expect(statusLine).toContainText("PUBLISHING…");
   await expect(statusLine).toContainText("PUBLISHED", { timeout: 15_000 });
   await expect(statusLine).not.toContainText("PUBLISHING…");
@@ -159,7 +181,7 @@ test("a publish still goes through after the page is closed inside the undo wind
     .locator("visible=true")
     .click();
   await expect(page.getByRole("status", { name: /notifications/i })).toContainText(
-    "Publishing to Strava…",
+    "Publishing Mountain hike #3 to Strava…",
   );
 
   await page.close();

@@ -14,8 +14,7 @@ type AttentionBannerProps = {
 const single: Record<Service, { title: string; description: string }> = {
   strava: {
     title: "Reconnect Strava to resume publishing",
-    description:
-      "Garmin activities keep syncing. Nothing publishes until you reconnect.",
+    description: "Garmin activities keep syncing.",
   },
   garmin: {
     title: "Reconnect Garmin to resume syncing",

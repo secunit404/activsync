@@ -7,8 +7,9 @@ function withinMinutes(minutes: number): string {
 
 /**
  * One line on what a status (or filter) means for the owner. Pending names
- * the Strava check interval when it is known, since that is when it goes out,
- * and promises nothing while the Strava connection is broken.
+ * the Strava check interval when it is known, since that is when it goes out.
+ * While the Strava connection is broken it promises nothing, and leaves saying
+ * so to the banner and the note beside Publish.
  */
 export function statusDescription(
   view: ActivityView,
@@ -20,7 +21,7 @@ export function statusDescription(
       return "Held for review, or removed from Strava after publishing.";
     case "pending":
       if (stravaBroken) {
-        return "Publishes to Strava once Strava is reconnected.";
+        return "Waiting to publish.";
       }
       return intervals
         ? `Publishes to Strava automatically, usually ${withinMinutes(intervals.stravaMinutes)}.`

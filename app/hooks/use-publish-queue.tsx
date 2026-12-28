@@ -14,6 +14,7 @@ import {
   getPublishBatch,
   schedulePublishActivities,
   schedulePublishActivity,
+  type Activity,
   type PublishPhase,
   type PublishScheduled,
 } from "@/lib/api";
@@ -22,17 +23,17 @@ const BATCH_POLL_MS = 1000;
 
 export type { PublishPhase };
 
+export type PublishTarget = Pick<Activity, "garminActivityId" | "title">;
+
 type QueuedPublish = {
   key: number;
   activityIds: readonly number[];
   phase: PublishPhase;
-  undoWindowMs: number | null;
   cancel: () => void;
 };
 
 let queue: readonly QueuedPublish[] = [];
 let phases: ReadonlyMap<number, PublishPhase> = new Map();
-let windows: ReadonlyMap<number, number> = new Map();
 let nextKey = 0;
 const listeners = new Set<() => void>();
 
@@ -40,13 +41,6 @@ function setQueue(next: readonly QueuedPublish[]) {
   queue = next;
   phases = new Map(
     next.flatMap((entry) => entry.activityIds.map((id) => [id, entry.phase] as const)),
-  );
-  windows = new Map(
-    next.flatMap((entry) =>
-      entry.undoWindowMs === null
-        ? []
-        : entry.activityIds.map((id) => [id, entry.undoWindowMs as number] as const),
-    ),
   );
   for (const listener of listeners) {
     listener();
@@ -64,10 +58,6 @@ function getPhases() {
   return phases;
 }
 
-function getWindows() {
-  return windows;
-}
-
 function toastNotPublished() {
   toast("Not published", { description: "Nothing was sent to Strava." });
 }
@@ -82,17 +72,22 @@ function asError(error: unknown) {
  * the server holds it for the undo window and then sends it, so locking the
  * phone or closing the tab no longer loses a publish the owner confirmed.
  * This page only mirrors that: an Undo toast with a countdown, then the
- * outcome it reads back. The queue lives at module scope rather than in a
- * component so a publish started in the detail overlay survives the overlay
- * closing, and the list and the overlay agree on which rows are mid-publish.
+ * outcome it reads back. The detail overlay closes on Publish, so the toast is
+ * the only place that says what is being published and offers Undo. The queue
+ * lives at module scope rather than in a component so it outlives that overlay,
+ * and the list and a reopened overlay agree on which rows are mid-publish.
  */
 async function queuePublish(
   queryClient: QueryClient,
-  activityIds: readonly number[],
+  activities: readonly PublishTarget[],
   schedule: () => Promise<PublishScheduled>,
 ) {
   const key = nextKey++;
   const toastId = `publish-${key}`;
+  const activityIds = activities.map((activity) => activity.garminActivityId);
+  const label = publishingLabel(activities);
+  const toastFailure = (error: unknown) =>
+    toastActionError(asError(error), activities.length === 1 ? activities[0].title : undefined);
   let scheduled: PublishScheduled | null = null;
   let undoRequested = false;
   let undoing = false;
@@ -100,8 +95,8 @@ async function queuePublish(
   let sendTimer: number | undefined = undefined;
   let pollTimer: number | undefined;
 
-  const patchEntry = (patch: Partial<QueuedPublish>) =>
-    setQueue(queue.map((entry) => (entry.key === key ? { ...entry, ...patch } : entry)));
+  const setPhase = (phase: PublishPhase) =>
+    setQueue(queue.map((entry) => (entry.key === key ? { ...entry, phase } : entry)));
 
   // The refetch lands before the entry goes, so the rows never fall back to
   // the server state this page last read (still "waiting") in between.
@@ -127,7 +122,7 @@ async function queuePublish(
       if (batch.state === "done") {
         await settle(() => {
           if (batch.error) {
-            toastActionError(new Error(batch.error));
+            toastFailure(batch.error);
           } else if (batch.result) {
             toastActionResult(batch.result);
           }
@@ -148,12 +143,12 @@ async function queuePublish(
       return;
     }
     window.clearTimeout(sendTimer);
-    toast.loading(publishingLabel(activityIds.length), {
+    toast.loading(label, {
       id: toastId,
       description: undefined,
       action: undefined,
     });
-    patchEntry({ phase: "sending" });
+    setPhase("sending");
     void poll(batchId);
   };
 
@@ -171,19 +166,19 @@ async function queuePublish(
       await settle(toastNotPublished);
     } catch (error) {
       undoing = false;
-      toastActionError(asError(error));
+      toastFailure(error);
       if (error instanceof ApiError && error.status === 409) {
         startSending(scheduled.batchId);
       }
     }
   };
 
-  setQueue([...queue, { key, activityIds, phase: "waiting", undoWindowMs: null, cancel: () => void cancel() }]);
+  setQueue([...queue, { key, activityIds, phase: "waiting", cancel: () => void cancel() }]);
 
   try {
     scheduled = await schedule();
   } catch (error) {
-    await settle(() => toastActionError(asError(error)));
+    await settle(() => toastFailure(error));
     return;
   }
   if (undoRequested) {
@@ -196,10 +191,9 @@ async function queuePublish(
     startSending(batchId);
     return;
   }
-  patchEntry({ undoWindowMs });
   const deadline = Date.now() + remainingMs;
   sendTimer = window.setTimeout(() => startSending(batchId), remainingMs);
-  toast(publishingLabel(activityIds.length), {
+  toast(label, {
     id: toastId,
     duration: Infinity,
     // Closing the toast would read as "cancel" but leave the publish queued;
@@ -233,22 +227,26 @@ async function undoServerPublish(queryClient: QueryClient, activityId: number) {
   }
 }
 
-function publishingLabel(count: number) {
-  return count === 1 ? "Publishing to Strava…" : `Publishing ${count} to Strava…`;
+function publishingLabel(activities: readonly PublishTarget[]) {
+  const what = activities.length === 1 ? activities[0].title : activities.length;
+  return `Publishing ${what} to Strava…`;
 }
 
 export function usePublishQueue() {
   const queryClient = useQueryClient();
   const queued = useSyncExternalStore(subscribe, getPhases, getPhases);
-  const undoWindows = useSyncExternalStore(subscribe, getWindows, getWindows);
   const publishOne = useCallback(
-    (activityId: number) =>
-      void queuePublish(queryClient, [activityId], () => schedulePublishActivity(activityId)),
+    (activity: PublishTarget) =>
+      void queuePublish(queryClient, [activity], () =>
+        schedulePublishActivity(activity.garminActivityId),
+      ),
     [queryClient],
   );
   const publishMany = useCallback(
-    (activityIds: number[]) =>
-      void queuePublish(queryClient, activityIds, () => schedulePublishActivities(activityIds)),
+    (activities: readonly PublishTarget[]) =>
+      void queuePublish(queryClient, activities, () =>
+        schedulePublishActivities(activities.map((activity) => activity.garminActivityId)),
+      ),
     [queryClient],
   );
   const undo = useCallback(
@@ -262,5 +260,5 @@ export function usePublishQueue() {
     },
     [queryClient],
   );
-  return { queued, undoWindows, publishOne, publishMany, undo };
+  return { queued, publishOne, publishMany, undo };
 }

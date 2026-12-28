@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -227,11 +227,17 @@ const scheduled = {
   undoWindowMs: 5000,
 };
 
+async function pressToastUndo() {
+  await waitFor(() => expect(toastBase).toHaveBeenCalled());
+  const [, options] = toastBase.mock.calls[0];
+  act(() => options.action.onClick({ preventDefault: vi.fn() }));
+}
+
 // The queue of scheduled decisions lives at module scope, so a test that
 // schedules one must undo it or the next test starts with that row locked.
 async function undoAndSettle() {
   cancelHevyMatch.mockResolvedValue({ cancelled: true });
-  await userEvent.click(await screen.findByRole("button", { name: "Undo Leg Day" }));
+  await pressToastUndo();
   expect(await screen.findByRole("button", { name: "Merge Leg Day" })).toBeEnabled();
 }
 
@@ -242,14 +248,20 @@ function awaitingQueue(overrides: Partial<HevyQueueItem> = {}) {
   });
 }
 
-test("merge schedules the choice instead of applying it, and offers Undo", async () => {
+test("merge schedules the choice instead of applying it, and only the toast offers Undo", async () => {
   scheduleHevyMatch.mockResolvedValue(scheduled);
   renderQueue(awaitingQueue());
 
   await userEvent.click(screen.getByRole("button", { name: "Merge Leg Day" }));
 
   await waitFor(() => expect(scheduleHevyMatch).toHaveBeenCalledWith("hevy-1", "merge"));
-  expect(screen.getByRole("button", { name: "Undo Leg Day" })).toBeEnabled();
+  await waitFor(() =>
+    expect(toastBase).toHaveBeenCalledWith(
+      "Merging Leg Day into Garmin…",
+      expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) }),
+    ),
+  );
+  expect(screen.queryByRole("button", { name: "Undo Leg Day" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Merge Leg Day" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Skip Leg Day" })).not.toBeInTheDocument();
   expect(screen.getByText(/Applying shortly/)).toBeVisible();
@@ -272,7 +284,7 @@ test("Undo cancels the scheduled choice and puts the strategy buttons back", asy
   renderQueue(awaitingQueue());
 
   await userEvent.click(screen.getByRole("button", { name: "Merge Leg Day" }));
-  await userEvent.click(await screen.findByRole("button", { name: "Undo Leg Day" }));
+  await pressToastUndo();
 
   await waitFor(() => expect(cancelHevyMatch).toHaveBeenCalledWith("hevy-1"));
   expect(await screen.findByRole("button", { name: "Merge Leg Day" })).toBeEnabled();
@@ -291,13 +303,12 @@ test("a decision scheduled elsewhere shows Undo, and Undo cancels it on the serv
   expect(scheduleHevyMatch).not.toHaveBeenCalled();
 });
 
-test("a decision being applied shows a disabled Updating Garmin state", () => {
+test("a decision being applied says so once and offers no choices", () => {
   renderQueue(awaitingQueue({ matchPhase: "applying" }));
 
-  expect(screen.getByRole("button", { name: "Updating Garmin… Leg Day" })).toBeDisabled();
   expect(screen.queryByRole("button", { name: "Undo Leg Day" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Merge Leg Day" })).not.toBeInTheDocument();
-  expect(screen.getAllByText("Updating Garmin…").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("Updating Garmin…")).toHaveLength(1);
 });
 
 test("replace asks for confirmation before scheduling", async () => {

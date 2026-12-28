@@ -27,10 +27,10 @@ test("pending names the Strava check interval when it is known", () => {
 test("pending promises nothing while Strava is disconnected", () => {
   const intervals = { garminMinutes: 20, stravaMinutes: 10 };
   expect(statusDescription("pending", intervals, true)).toBe(
-    "Publishes to Strava once Strava is reconnected.",
+    "Waiting to publish.",
   );
   expect(activityExplanation({ publishStatus: "pending", holdReason: null }, intervals, true)).toBe(
-    "Publishes to Strava once Strava is reconnected.",
+    "Waiting to publish.",
   );
 });
 
