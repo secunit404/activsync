@@ -107,7 +107,7 @@ export function ConnectionsSettings({ state }: { state: SettingsState }) {
   );
 }
 
-/** Not a `#hevy` link: on the page it is already on, ScrollRestoration puts the old position back. */
+/** Not a `#hevy` link: a link scrolls to the section but leaves focus behind, off the switch. */
 function showHevySwitch() {
   document.getElementById("hevy")?.scrollIntoView();
   document.getElementById("hevy-enabled")?.focus({ preventScroll: true });

@@ -10,6 +10,7 @@ import {
 } from "react-router";
 
 import { ConnectionNotice } from "@/components/connection-notice";
+import { ScrollToSection } from "@/components/scroll-to-section";
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { Toaster } from "@/components/ui/sonner";
 import archivoLatin from "@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2?url";
@@ -65,6 +66,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <ScrollRestoration
           getKey={(location) => `${location.pathname}${location.search}`}
         />
+        <ScrollToSection />
         <Scripts />
       </body>
     </html>
