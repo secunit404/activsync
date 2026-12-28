@@ -11,7 +11,8 @@ import { useLocation, useNavigationType } from "react-router";
  *
  * The section may not be on the page yet, or move when something above it
  * loads: Safari before 27 has no scroll anchoring to hold it in place. So this
- * follows the section as the page grows, until something else scrolls.
+ * follows the section as the page grows, until the page is scrolled, touched
+ * or typed on.
  */
 export function ScrollToSection() {
   const { hash, key } = useLocation();
@@ -39,7 +40,14 @@ export function ScrollToSection() {
       else observer.disconnect();
     });
     observer.observe(document.body);
-    return () => observer.disconnect();
+    const stop = () => observer.disconnect();
+    window.addEventListener("pointerdown", stop);
+    window.addEventListener("keydown", stop);
+    return () => {
+      stop();
+      window.removeEventListener("pointerdown", stop);
+      window.removeEventListener("keydown", stop);
+    };
   }, [hash, key, navigationType]);
 
   return null;

@@ -126,15 +126,27 @@ test("the section stays in place when Access loads above it", async ({ page }) =
   await expectOpenAt(page, "autosync");
 });
 
-test("a page scrolled since the link was followed is left alone", async ({ page }) => {
-  const answer = await openAutosyncBeforeAccessLoads(page);
-  await page.evaluate(() => window.scrollTo(0, 300));
+const uses = {
+  scrolled: (page: Page) => page.evaluate(() => window.scrollTo(0, 300)),
+  touched: async (page: Page) => {
+    await page.getByRole("heading", { name: "Auto-sync by type" }).click();
+    await page.mouse.move(0, 0);
+  },
+  "typed on": (page: Page) => page.keyboard.press("a"),
+};
 
-  answer();
+for (const [use, act] of Object.entries(uses)) {
+  test(`a page ${use} since the link was followed is left alone`, async ({ page }) => {
+    const answer = await openAutosyncBeforeAccessLoads(page);
+    await act(page);
+    const before = await scrollY(page);
 
-  await settingsLoaded(page);
-  expect(await scrollY(page)).toBe(300);
-});
+    answer();
+
+    await settingsLoaded(page);
+    expect(await scrollY(page)).toBe(before);
+  });
+}
 
 test("going back, forward or to the Settings tab keeps the old position", async ({ page }) => {
   await page.goto("/?status=pending");
