@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import {
   Navigate,
   Outlet,
@@ -33,6 +33,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { useActivityActions } from "@/hooks/use-activity-actions";
 import { usePublishQueue } from "@/hooks/use-publish-queue";
+import { useRowFocus } from "@/hooks/use-row-focus";
 import { selectAllState, useSelection } from "@/hooks/use-selection";
 import {
   ApiError,
@@ -190,6 +191,7 @@ export function ActivitiesView({
   const selection = useSelection();
   const activityActions = useActivityActions();
   const publishQueue = usePublishQueue();
+  useRowFocus(useMemo(() => data.items.map((item) => item.garminActivityId), [data.items]));
   const dismissCatchUp = useMutation({
     mutationFn: dismissCatchUpReport,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.appState }),

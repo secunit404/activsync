@@ -1,5 +1,5 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { UndoCountdown } from "@/components/undo-countdown";
@@ -62,6 +62,15 @@ function toastNotPublished() {
   toast("Not published", { description: "Nothing was sent to Strava." });
 }
 
+async function cancelled(activityIds: readonly number[]) {
+  try {
+    await cancelPublish(activityIds);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function asError(error: unknown) {
   return error instanceof Error ? error : new Error(String(error));
 }
@@ -86,8 +95,11 @@ async function queuePublish(
   const toastId = `publish-${key}`;
   const activityIds = activities.map((activity) => activity.garminActivityId);
   const label = publishingLabel(activities);
-  const toastFailure = (error: unknown) =>
-    toastActionError(asError(error), activities.length === 1 ? activities[0].title : undefined);
+  const toastFailure = (cause: unknown) => {
+    const error = asError(cause);
+    const title = activities.length === 1 ? activities[0].title : undefined;
+    toastActionError(error, title && !error.message.includes(title) ? title : undefined);
+  };
   let scheduled: PublishScheduled | null = null;
   let undoRequested = false;
   let undoing = false;
@@ -138,8 +150,10 @@ async function queuePublish(
     pollTimer = window.setTimeout(() => void poll(batchId), BATCH_POLL_MS);
   };
 
+  const isSending = () => queue.find((entry) => entry.key === key)?.phase === "sending";
+
   const startSending = (batchId: string) => {
-    if (settled || queue.find((entry) => entry.key === key)?.phase === "sending") {
+    if (settled || isSending()) {
       return;
     }
     window.clearTimeout(sendTimer);
@@ -173,43 +187,56 @@ async function queuePublish(
     }
   };
 
+  const toastUndo = (description: ReactNode) =>
+    toast(label, {
+      id: toastId,
+      duration: Infinity,
+      // Closing the toast would read as "cancel" but leave the publish queued;
+      // Undo is the one way out, so the toast offers nothing else.
+      closeButton: false,
+      dismissible: false,
+      description,
+      action: {
+        label: "Undo",
+        onClick: (event) => {
+          // The toast stays up until the server confirms the undo.
+          event.preventDefault();
+          void cancel();
+        },
+      },
+    });
+
   setQueue([...queue, { key, activityIds, phase: "waiting", cancel: () => void cancel() }]);
+  // Up before the server answers: the overlay has closed, so until then a slow
+  // connection would show neither what is happening nor a way to stop it.
+  toastUndo("Sends shortly");
 
   try {
     scheduled = await schedule();
   } catch (error) {
-    await settle(() => toastFailure(error));
+    // No answer is not a refusal: the server may have scheduled it, so an Undo
+    // pressed meanwhile is still sent.
+    const undone =
+      undoRequested && !(error instanceof ApiError) && (await cancelled(activityIds));
+    await settle(() => (undone ? toastNotPublished() : toastFailure(error)));
     return;
   }
+  const { batchId, remainingMs, undoWindowMs } = scheduled;
+  const deadline = Date.now() + remainingMs;
   if (undoRequested) {
     await cancel();
-    return;
+    // A failed undo leaves the publish going ahead, so it is followed below.
+    if (settled || isSending()) {
+      return;
+    }
   }
 
-  const { batchId, remainingMs, undoWindowMs } = scheduled;
   if (undoWindowMs === 0) {
     startSending(batchId);
     return;
   }
-  const deadline = Date.now() + remainingMs;
-  sendTimer = window.setTimeout(() => startSending(batchId), remainingMs);
-  toast(label, {
-    id: toastId,
-    duration: Infinity,
-    // Closing the toast would read as "cancel" but leave the publish queued;
-    // Undo is the one way out, so the toast offers nothing else.
-    closeButton: false,
-    dismissible: false,
-    description: <UndoCountdown deadline={deadline} windowMs={undoWindowMs} />,
-    action: {
-      label: "Undo",
-      onClick: (event) => {
-        // The toast stays up until the server confirms the undo.
-        event.preventDefault();
-        void cancel();
-      },
-    },
-  });
+  sendTimer = window.setTimeout(() => startSending(batchId), deadline - Date.now());
+  toastUndo(<UndoCountdown deadline={deadline} windowMs={undoWindowMs} />);
 }
 
 /**

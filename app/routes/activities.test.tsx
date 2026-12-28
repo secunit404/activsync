@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import type { Activity, ActivitiesPage, AppState } from "@/lib/api";
@@ -654,4 +654,21 @@ test("Exclude is disabled when every selected row is already excluded", async ()
   for (const button of screen.getAllByRole("button", { name: /Exclude/ })) {
     expect(button).toBeDisabled();
   }
+});
+
+test("when the focused row leaves the list, focus moves to the row that took its place", () => {
+  const client = new QueryClient();
+  const page = (items: Activity[]) => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <ActivitiesView data={{ ...activities, items }} />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+  const { rerender } = render(page([oneActivity, anotherActivity]));
+  screen.getAllByRole("link", { name: oneActivity.title })[0].focus();
+
+  rerender(page([anotherActivity]));
+
+  expect(screen.getAllByRole("link", { name: anotherActivity.title })[0]).toHaveFocus();
 });

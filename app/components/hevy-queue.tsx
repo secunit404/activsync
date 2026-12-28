@@ -156,7 +156,7 @@ export function HevyQueue({
                 busy={action.isPending}
                 pending={action.isPending && action.variables?.hevyId === item.hevyId}
                 matchPhase={matches.queued.get(item.hevyId) ?? item.matchPhase}
-                undoInToast={matches.queued.has(item.hevyId)}
+                undoInToast={matches.undoInToast(item.hevyId)}
                 onView={() => setDetailTarget(item)}
                 onAction={(nextAction) => runAction(item, nextAction)}
               />
@@ -239,7 +239,7 @@ function QueueRow({
   busy: boolean;
   pending: boolean;
   matchPhase: HevyMatchPhase | null;
-  /** True for a decision made on this page, whose toast already offers Undo. */
+  /** True while the front toast already offers Undo for this row. */
   undoInToast: boolean;
   onView: () => void;
   onAction: (action: RowCommand) => void;

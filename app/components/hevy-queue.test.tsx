@@ -45,6 +45,7 @@ vi.mock("sonner", () => ({
     loading: vi.fn(),
     dismiss: vi.fn(),
   }),
+  useSonner: () => ({ toasts: [] }),
 }));
 
 function item(overrides: Partial<HevyQueueItem>): HevyQueueItem {
@@ -248,7 +249,9 @@ function awaitingQueue(overrides: Partial<HevyQueueItem> = {}) {
   });
 }
 
-test("merge schedules the choice instead of applying it, and only the toast offers Undo", async () => {
+// Which of the toast and the row offers Undo is in hevy-queue-undo.test.tsx,
+// against the real toaster.
+test("merge schedules the choice instead of applying it", async () => {
   scheduleHevyMatch.mockResolvedValue(scheduled);
   renderQueue(awaitingQueue());
 
@@ -261,7 +264,6 @@ test("merge schedules the choice instead of applying it, and only the toast offe
       expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) }),
     ),
   );
-  expect(screen.queryByRole("button", { name: "Undo Leg Day" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Merge Leg Day" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Skip Leg Day" })).not.toBeInTheDocument();
   expect(screen.getByText(/Applying shortly/)).toBeVisible();
