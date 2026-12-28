@@ -32,6 +32,8 @@ export function ActivitiesTable({
   onToggle,
   onToggleAll,
 }: ActivitiesTableProps) {
+  const longestType = Math.max(0, ...activities.map((activity) => activity.activityType.length));
+
   return (
     <div
       data-testid="activities-table"
@@ -53,7 +55,15 @@ export function ActivitiesTable({
             <th scope="col" className="px-2 py-3 font-medium">
               ACTIVITY
             </th>
-            <th scope="col" className="px-2 py-3 font-medium">
+            {/* The one column that gives way when the table is tight: a set
+                width is filled before the other columns grow, but is not a
+                minimum. It is the longest label (monospaced, so counted in
+                `ch`) up to TypePill's own maximum, plus the cell padding. */}
+            <th
+              scope="col"
+              className="px-2 py-3 font-medium"
+              style={{ width: `calc(min(${longestType}ch, 10rem) + 1rem)` }}
+            >
               TYPE
             </th>
             <th scope="col" className="px-2 py-3 font-medium">
@@ -150,7 +160,9 @@ function ActivityRow({
         </div>
       </td>
       <td className="px-2 py-3">
-        <TypePill type={activity.activityType} />
+        <div className="grid grid-cols-[minmax(0,1fr)]">
+          <TypePill type={activity.activityType} />
+        </div>
       </td>
       <td className="px-2 py-3 font-mono text-[13px] whitespace-nowrap">{activity.detail.duration || "—"}</td>
       <td className="px-2 py-3 font-mono text-[13px] whitespace-nowrap">{activity.detail.distance || "—"}</td>
