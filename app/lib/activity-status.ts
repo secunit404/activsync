@@ -1,5 +1,5 @@
 import type { ActivityView } from "@/lib/activity-view";
-import type { Activity, PollIntervals } from "@/lib/api";
+import type { Activity, HevyWait, PollIntervals } from "@/lib/api";
 
 function withinMinutes(minutes: number): string {
   return minutes <= 1 ? "within a minute" : `within ${minutes} min`;
@@ -71,14 +71,38 @@ export function rowReason(activity: Pick<Activity, "publishStatus" | "holdReason
   return surprising ? waitingReason(activity) : null;
 }
 
-/** The detail header's line: why it waits, or what its status means. */
+export type HevyPublishBlock = Exclude<HevyWait, "check">;
+
+/** Why Hevy keeps Publish disabled, or null when it does not. */
+export function hevyPublishBlock(activity: Pick<Activity, "hevyWait">): HevyPublishBlock | null {
+  return activity.hevyWait === "check" ? null : activity.hevyWait;
+}
+
+const HEVY_BLOCK_LINES: Record<HevyPublishBlock, string> = {
+  decision: "Waiting for you to choose how to apply its Hevy workout.",
+  mapping: "Waiting for its Hevy exercises to be mapped.",
+  problem: "Its Hevy workout could not be synced.",
+  syncing: "Waiting for its Hevy workout to finish syncing.",
+};
+
+/**
+ * The detail header's line: why it waits, or what its status means. What to
+ * do about a Hevy block is left to the note beside Publish.
+ */
 export function activityExplanation(
-  activity: Pick<Activity, "publishStatus" | "holdReason">,
+  activity: Pick<Activity, "publishStatus" | "holdReason" | "hevyWait">,
   intervals?: PollIntervals,
   stravaBroken = false,
 ): string {
+  const hevyBlock = hevyPublishBlock(activity);
+  if (hevyBlock) {
+    return HEVY_BLOCK_LINES[hevyBlock];
+  }
   if (activity.publishStatus === "held") {
     return waitingReason(activity) ?? statusDescription("held", intervals);
+  }
+  if (activity.hevyWait === "check" && !stravaBroken) {
+    return "Waiting for Hevy to be checked for a matching workout.";
   }
   return statusDescription(activity.publishStatus, intervals, stravaBroken);
 }

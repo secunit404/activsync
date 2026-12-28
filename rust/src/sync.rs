@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use crate::config::Config;
 use crate::db::{self, ActivityRow, Db, NewActivity};
 use crate::garmin_client::{GarminClient, GarminError};
+use crate::hevy_wait::HevyWait;
 use crate::routes::content_hash;
 use crate::strava_client::{self, StravaClient, StravaError};
 use crate::timefmt::GARMIN_TIME_FORMAT;
@@ -37,7 +38,11 @@ pub enum SyncError {
     Garmin(GarminError),
     Strava(StravaError),
     /// Publishing is unsafe until the associated Hevy work is resolved.
-    Blocked(String),
+    /// `detail` names the workout and its status, so it is for the log only.
+    Blocked {
+        wait: HevyWait,
+        detail: String,
+    },
     Invalid(String),
 }
 
@@ -47,7 +52,8 @@ impl std::fmt::Display for SyncError {
             Self::Db(err) => write!(f, "{err}"),
             Self::Garmin(err) => write!(f, "{err}"),
             Self::Strava(err) => write!(f, "{err}"),
-            Self::Blocked(reason) | Self::Invalid(reason) => f.write_str(reason),
+            Self::Blocked { wait, .. } => f.write_str(wait.refusal()),
+            Self::Invalid(reason) => f.write_str(reason),
         }
     }
 }

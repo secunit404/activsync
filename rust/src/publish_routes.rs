@@ -60,7 +60,7 @@ fn publish_summary(published: i64, failed: i64, blocked: i64, skipped: i64) -> A
             parts.push(format!("{failed} failed and can be retried"));
         }
         if blocked > 0 {
-            parts.push(format!("{blocked} blocked by Hevy sync"));
+            parts.push(format!("{blocked} waiting on Hevy"));
         }
         if skipped > 0 {
             parts.push(format!("{skipped} no longer publishable"));
@@ -170,8 +170,12 @@ pub async fn publish_activity(
         None => mock::publish_now(&state.db, id, Utc::now()),
     };
     sent.map_err(|err| match err {
-        SyncError::Blocked(reason) => {
-            ApiError::conflict(format!("Activity was blocked by Hevy sync: {reason}."))
+        SyncError::Blocked { wait, detail } => {
+            crate::log_warn!(
+                "publish_routes",
+                "publish blocked for activity {id}: {detail}"
+            );
+            ApiError::conflict(wait.refusal())
         }
         SyncError::Strava(StravaError::Auth(message)) => ApiError::conflict(message),
         err => ApiError::new(

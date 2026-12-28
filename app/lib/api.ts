@@ -88,6 +88,12 @@ export type ActivityDetail = {
 /** `category`: its type's auto-sync is off. `backlog`: found by a reconnect catch-up. */
 export type HoldReason = "category" | "backlog";
 
+/**
+ * What Hevy still has to do before the activity can go to Strava. `check` only
+ * holds back automatic publishing; every other reason refuses Publish too.
+ */
+export type HevyWait = "decision" | "mapping" | "problem" | "syncing" | "check";
+
 export type Activity = {
   garminActivityId: number;
   activityType: string;
@@ -104,6 +110,8 @@ export type Activity = {
   garminUrl: string;
   stravaUrl: string | null;
   hevyBadge: string | null;
+  /** Set only while pending, held or missing. */
+  hevyWait: HevyWait | null;
   /** The undo window's deadline while a publish waits out the window or is being sent. */
   publishScheduledAt: string | null;
   /** `waiting` can still be undone; `sending` is past the deadline. */

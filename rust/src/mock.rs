@@ -648,11 +648,7 @@ pub fn catch_up_sync(
 
 pub fn publish_now(db: &Db, id: i64, now: DateTime<Utc>) -> SyncResult<()> {
     let conn = db.lock();
-    if let Some((hevy_id, status)) = db::blocking_workout_for_activity(&conn, id)? {
-        return Err(SyncError::Blocked(format!(
-            "hevy workout {hevy_id} is {status}"
-        )));
-    }
+    crate::hevy_wait::require_unblocked(&conn, id)?;
     let row = db::get_activity(&conn, id)?
         .ok_or_else(|| SyncError::Invalid(format!("Activity {id} was not found")))?;
     if !row.is_published() {
@@ -675,9 +671,9 @@ pub fn publish_selected(
         {
             match publish_now(db, row.garmin_activity_id, now) {
                 Ok(()) => stats.published += 1,
-                Err(SyncError::Blocked(reason)) => {
+                Err(SyncError::Blocked { detail, .. }) => {
                     stats.blocked += 1;
-                    stats.blocked_reasons.push(reason);
+                    stats.blocked_reasons.push(detail);
                 }
                 Err(_) => stats.failed += 1,
             }

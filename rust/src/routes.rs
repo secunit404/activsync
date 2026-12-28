@@ -15,6 +15,7 @@ use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
 
 use crate::db::{self, ActivityRow};
+use crate::hevy_wait::HevyWait;
 use crate::schedule;
 use crate::sync::{self, Services, SyncResult};
 use crate::update_check::REPO_URL;
@@ -211,6 +212,7 @@ pub struct Activity {
     garmin_url: String,
     strava_url: Option<String>,
     hevy_badge: Option<String>,
+    hevy_wait: Option<HevyWait>,
     detail: ActivityDetail,
     publish_scheduled_at: Option<String>,
     publish_phase: Option<String>,
@@ -403,6 +405,7 @@ pub async fn activities_page(
                 start_clock_display: a.start_clock_display,
                 garmin_url: a.garmin_url,
                 hevy_badge: a.hevy_badge,
+                hevy_wait: a.hevy_wait,
                 detail: a.detail,
             }
         })

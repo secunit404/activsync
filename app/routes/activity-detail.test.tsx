@@ -84,6 +84,7 @@ const fixture: Activity = {
   garminUrl: "https://connect.garmin.com/modern/activity/12345",
   stravaUrl: null,
   hevyBadge: null,
+  hevyWait: null,
   publishScheduledAt: null,
   publishPhase: null,
   detail: { ...baseDetail, distance: "10.2 km", duration: "52:14", avgHr: "156 bpm" },
@@ -377,6 +378,73 @@ test("disables Publish when Strava is disconnected, and says how to fix it", () 
   expect(screen.getByTestId("activity-status-line")).toHaveTextContent(
     "PENDINGWaiting to publish.",
   );
+});
+
+test.each([
+  [
+    "decision",
+    "Waiting for you to choose how to apply its Hevy workout.",
+    "Review the Hevy match to publish.",
+    "Review the Hevy match",
+  ],
+  [
+    "mapping",
+    "Waiting for its Hevy exercises to be mapped.",
+    "Map the exercises to publish.",
+    "Map the exercises",
+  ],
+  [
+    "problem",
+    "Its Hevy workout could not be synced.",
+    "Fix the Hevy sync to publish.",
+    "Fix the Hevy sync",
+  ],
+  [
+    "syncing",
+    "Waiting for its Hevy workout to finish syncing.",
+    "You can publish once the sync finishes.",
+    null,
+  ],
+] as const)(
+  "an activity blocked by Hevy (%s) says why and disables Publish",
+  (hevyWait, line, note, link) => {
+    renderDetail({ ...fixture, hevyWait });
+    expect(screen.getByTestId("activity-status-line")).toHaveTextContent(`PENDING${line}`);
+    for (const button of screen.getAllByRole("button", { name: /Publish/ })) {
+      expect(button).toBeDisabled();
+      expect(button).toHaveAccessibleDescription(note);
+    }
+    if (link) {
+      expect(screen.getByRole("link", { name: link })).toHaveAttribute("href", "/hevy");
+    } else {
+      expect(screen.queryByRole("link", { name: /Hevy|sync/ })).not.toBeInTheDocument();
+    }
+    for (const button of screen.getAllByRole("button", { name: "Exclude" })) {
+      expect(button).toBeEnabled();
+    }
+  },
+);
+
+test("an activity waiting for a Hevy check promises no time and can be published now", () => {
+  renderDetail({ ...fixture, hevyWait: "check" });
+  expect(screen.getByTestId("activity-status-line")).toHaveTextContent(
+    "PENDINGWaiting for Hevy to be checked for a matching workout.",
+  );
+  for (const button of screen.getAllByRole("button", { name: /Publish/ })) {
+    expect(button).toBeEnabled();
+    expect(button).not.toHaveAccessibleDescription();
+  }
+});
+
+test("with Strava disconnected too, the line gives the Hevy reason and the note the Strava one", () => {
+  renderDetail({ ...fixture, hevyWait: "decision" }, { broken: ["strava"] });
+  expect(screen.getByTestId("activity-status-line")).toHaveTextContent(
+    "Waiting for you to choose how to apply its Hevy workout.",
+  );
+  for (const button of screen.getAllByRole("button", { name: /Publish/ })) {
+    expect(button).toHaveAccessibleDescription("Reconnect Strava to publish.");
+  }
+  expect(screen.queryByRole("link", { name: /Hevy/ })).not.toBeInTheDocument();
 });
 
 test("a connected Strava shows no reconnect line", () => {

@@ -4,6 +4,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::db::{self, ActivityRow, DbResult};
+use crate::hevy_wait::{self, HevyWait};
 use crate::timefmt;
 
 pub const GARMIN_ACTIVITY_URL: &str = "https://connect.garmin.com/modern/activity/";
@@ -158,6 +159,7 @@ pub struct ActivityView {
     pub start_clock_display: String,
     pub garmin_url: String,
     pub hevy_badge: Option<String>,
+    pub hevy_wait: Option<HevyWait>,
     pub detail: ActivityDetail,
 }
 
@@ -216,6 +218,7 @@ pub fn activities_view(
     let tz = timefmt::parse_tz(tz_name);
     let badges = db::hevy_badges(conn)?;
     let rows = db::list_activities(conn, oldest_first)?;
+    let waits = hevy_wait::waits(conn, &rows)?;
     Ok(rows
         .into_iter()
         .map(|row| {
@@ -227,6 +230,7 @@ pub fn activities_view(
                 start_clock_display: timefmt::format_local_clock(&row.start_time, tz),
                 garmin_url: format!("{GARMIN_ACTIVITY_URL}{}", row.garmin_activity_id),
                 hevy_badge: badges.get(&row.garmin_activity_id).cloned(),
+                hevy_wait: waits.get(&row.garmin_activity_id).copied(),
                 detail,
                 row,
             }

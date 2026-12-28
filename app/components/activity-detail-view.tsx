@@ -7,6 +7,7 @@ import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { type PublishPhase } from "@/hooks/use-publish-queue";
 import { activityDetailMetrics, isPublishableStatus } from "@/lib/activity-metrics";
+import { hevyPublishBlock } from "@/lib/activity-status";
 import type { Activity } from "@/lib/api";
 
 /**
@@ -114,7 +115,9 @@ export function ActivityDetailViewFooter({
   const excluded = activity.publishStatus === "excluded";
   const publishable = isPublishableStatus(activity.publishStatus);
   const blockedNoteId = useId();
-  const showBlockedNote = publishable && connectionsBroken && publishPhase !== "waiting";
+  const hevyBlock = hevyPublishBlock(activity);
+  const publishBlocked = connectionsBroken || hevyBlock !== null;
+  const showBlockedNote = publishable && publishBlocked && publishPhase !== "waiting";
 
   const editButton = (className: string) => (
     <Button variant="outline" className={className} disabled={busy} onClick={onEdit}>
@@ -184,7 +187,7 @@ export function ActivityDetailViewFooter({
     return (
       <Button
         className={className}
-        disabled={busy || connectionsBroken}
+        disabled={busy || publishBlocked}
         aria-busy={isPublishing}
         aria-describedby={showBlockedNote ? blockedNoteId : undefined}
         onClick={onPublish}
@@ -223,7 +226,13 @@ export function ActivityDetailViewFooter({
         </div>
       </div>
       {showBlockedNote ? (
-        <PublishBlockedNote id={blockedNoteId} className="mt-2.5 md:text-right" />
+        <PublishBlockedNote
+          id={blockedNoteId}
+          // The status line already gives the Hevy reason, so an outage on top
+          // of it gets this line.
+          hevyBlock={connectionsBroken ? undefined : (hevyBlock ?? undefined)}
+          className="mt-2.5 md:text-right"
+        />
       ) : null}
     </>
   );

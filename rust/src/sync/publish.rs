@@ -1,51 +1,14 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 
-use super::{PublishStats, Services, SyncError, SyncResult, as_python_float, parse_start};
+use super::{PublishStats, Services, SyncError, SyncResult, parse_start};
 use crate::config;
-use crate::db::{self, ActivityRow, Db};
+use crate::db::{self, Db};
+use crate::hevy_wait::{self, HevyWait, Settlement};
 use crate::strava_client::{self, StravaError};
-
-/// A Hevy-eligible activity waits until a Hevy poll has run late enough
-/// after it ended to have seen the workout, so it is not published bare and
-/// then replaced.
-fn under_hevy_settlement_hold(conn: &rusqlite::Connection, row: &ActivityRow) -> SyncResult<bool> {
-    let cfg = config::load_config(conn, false)?;
-    if !db::truthy(cfg.get("hevy_enabled")) {
-        return Ok(false);
-    }
-    if row.activity_type != "strength_training" && row.activity_type != "other" {
-        return Ok(false);
-    }
-    if db::has_linked_workout(conn, row.garmin_activity_id)? {
-        return Ok(false);
-    }
-    let Ok(garmin_data) = serde_json::from_str::<Value>(&row.garmin_data) else {
-        return Ok(true);
-    };
-    let duration = garmin_data
-        .get("duration")
-        .filter(|d| d.is_number())
-        .and_then(Value::as_f64);
-    let Some(duration) = duration.filter(|d| *d >= 0.0) else {
-        return Ok(true);
-    };
-    let default_interval = config::defaults()["hevy_poll_interval_minutes"]
-        .as_f64()
-        .unwrap_or(5.0);
-    let interval = cfg
-        .get("hevy_poll_interval_minutes")
-        .and_then(as_python_float)
-        .unwrap_or(default_interval);
-    let end = parse_start(row)? + Duration::milliseconds((duration * 1000.0) as i64);
-    let release_after = end + Duration::milliseconds(((interval.max(0.0) + 5.0) * 60_000.0) as i64);
-    let last_success = db::get_config_value(conn, "hevy_last_success_at")?
-        .and_then(|v| v.as_str().and_then(crate::timefmt::parse_timestamp));
-    Ok(last_success.is_none_or(|at| at < release_after))
-}
 
 /// Two callers uploading the same activity at once would both miss the
 /// other in Strava's search (the first is still processing) and post a
@@ -68,21 +31,21 @@ async fn publish_row(
     let _guard = lock.lock().await;
     let row = {
         let conn = services.db.lock();
-        if let Some((hevy_id, status)) =
-            db::blocking_workout_for_activity(&conn, garmin_activity_id)?
-        {
-            return Err(SyncError::Blocked(format!(
-                "hevy workout {hevy_id} is {status}"
-            )));
-        }
+        hevy_wait::require_unblocked(&conn, garmin_activity_id)?;
         let row = db::get_activity(&conn, garmin_activity_id)?.ok_or_else(|| {
             SyncError::Invalid(format!("Activity {garmin_activity_id} was not found"))
         })?;
         if row.is_published() {
             return Ok(());
         }
-        if !manual && under_hevy_settlement_hold(&conn, &row)? {
-            return Err(SyncError::Blocked("settlement hold".into()));
+        if !manual
+            && Settlement::load(&conn)?.holds(&row)
+            && !db::has_linked_workout(&conn, garmin_activity_id)?
+        {
+            return Err(SyncError::Blocked {
+                wait: HevyWait::Check,
+                detail: "settlement hold".into(),
+            });
         }
         row
     };
@@ -192,12 +155,12 @@ pub async fn publish_pending(
             }
             match publish_row(services, id, now, manual).await {
                 Ok(()) => stats.published += 1,
-                Err(SyncError::Blocked(reason)) => {
+                Err(SyncError::Blocked { detail, .. }) => {
                     if manual {
-                        crate::log_warn!("sync", "publish blocked for activity {id}: {reason}");
+                        crate::log_warn!("sync", "publish blocked for activity {id}: {detail}");
                     }
                     stats.blocked += 1;
-                    stats.blocked_reasons.push(reason);
+                    stats.blocked_reasons.push(detail);
                 }
                 Err(err) => {
                     crate::log_warn!("sync", "publish failed for activity {id}: {err}");
