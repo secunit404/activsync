@@ -163,7 +163,10 @@ export default function ActivityDetail() {
   };
   const exitEdit = () => setSearchParams(withoutEdit(), { replace: true });
 
-  const handlePublish = () => publishQueue.publishOne(activity.garminActivityId);
+  const handlePublish = () => {
+    publishQueue.publishOne(activity);
+    close();
+  };
   const handleUndoPublish = () => publishQueue.undo(activity.garminActivityId);
   const handleExclude = () => {
     actions.mutate({ type: "exclude", activity });
@@ -240,7 +243,6 @@ export default function ActivityDetail() {
             connectionsBroken={connectionsBroken}
             busy={busy}
             publishPhase={publishPhase}
-            undoWindowMs={publishQueue.undoWindows.get(activity.garminActivityId)}
             isPublishing={publishPhase === "sending"}
             isExcluding={isPending("exclude")}
             isRestoring={isPending("restore")}

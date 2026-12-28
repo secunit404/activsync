@@ -75,8 +75,6 @@ export type ActivityDetailViewFooterProps = {
   busy: boolean;
   /** Set while this activity's publish waits out its undo window or is in flight. */
   publishPhase?: PublishPhase;
-  /** The undo window the server applied; unknown for a publish another device started. */
-  undoWindowMs?: number;
   isPublishing: boolean;
   isExcluding: boolean;
   isRestoring: boolean;
@@ -104,7 +102,6 @@ export function ActivityDetailViewFooter({
   connectionsBroken,
   busy,
   publishPhase,
-  undoWindowMs,
   isPublishing,
   isExcluding,
   isRestoring,
@@ -173,9 +170,9 @@ export function ActivityDetailViewFooter({
     if (!publishable) {
       return null;
     }
-    // Same element, relabelled: focus stays on it, so a keyboard user who
-    // just pressed Publish can press again to undo inside the dialog's focus
-    // trap, where the toast's own Undo is out of reach.
+    // Publish closes this view, so this shows for an activity opened while it
+    // is still waiting: after a reload, or from another device, there is no
+    // toast to undo from, and the dialog's focus trap keeps one out of reach.
     if (publishPhase === "waiting") {
       return (
         <Button variant="outline" className={className} onClick={onUndoPublish}>
@@ -209,11 +206,7 @@ export function ActivityDetailViewFooter({
   return (
     <>
       <span role="status" className="sr-only">
-        {publishPhase === "waiting"
-          ? undoWindowMs === undefined
-            ? "Publishing to Strava shortly. Undo publish to cancel."
-            : `Publishing to Strava in ${undoWindowMs / 1000} seconds. Undo publish to cancel.`
-          : ""}
+        {publishPhase === "waiting" ? "Publishing to Strava shortly. Undo publish to cancel." : ""}
       </span>
       <div className="flex flex-col gap-2.5 md:hidden">
         {publishButton("w-full")}

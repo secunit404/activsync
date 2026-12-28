@@ -7,7 +7,9 @@ import { AttentionBanner } from "./attention-banner";
 test("attention banner names the disconnected service and offers reconnect", async () => {
   const onReconnect = vi.fn();
   render(<AttentionBanner services={["strava"]} onReconnect={onReconnect} />);
-  expect(screen.getByRole("status")).toHaveTextContent(/Strava/);
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Reconnect Strava to resume publishingReconnectGarmin activities keep syncing.",
+  );
   await userEvent.click(screen.getByRole("button", { name: "Reconnect" }));
   expect(onReconnect).toHaveBeenCalledWith("strava");
 });

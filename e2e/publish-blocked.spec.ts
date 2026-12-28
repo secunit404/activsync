@@ -36,6 +36,6 @@ test("the detail overlay says why Publish is blocked", async ({ page }) => {
 
   await expect(dialog.getByRole("link", { name: "Reconnect Strava" })).toBeVisible();
   await expect(dialog.getByTestId("activity-status-line")).toContainText(
-    "Publishes to Strava once Strava is reconnected.",
+    "Waiting to publish.",
   );
 });
