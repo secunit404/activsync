@@ -87,7 +87,8 @@ test.describe("merge undo window", () => {
 
     await leg.getByRole("button", { name: "Merge Leg day (Hevy)" }).click();
     await expect(page.getByText("Merging Leg day (Hevy) into Garmin…")).toBeVisible();
-    await expect(leg.getByRole("button", { name: "Undo Leg day (Hevy)" })).toBeVisible();
+    await expect(leg.getByText("Applying shortly")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Undo/ })).toHaveCount(1);
     await expect(leg.getByRole("button", { name: "Merge Leg day (Hevy)" })).toHaveCount(0);
 
     await page.getByRole("button", { name: "Undo", exact: true }).click();
@@ -99,6 +100,21 @@ test.describe("merge undo window", () => {
     await expect(leg.getByRole("button", { name: "Merge Leg day (Hevy)" })).toBeVisible();
   });
 
+  test("after a reload inside the window there is no toast, so the row offers Undo", async ({
+    page,
+  }) => {
+    await page.goto("/hevy");
+    const leg = row(page);
+
+    await leg.getByRole("button", { name: "Merge Leg day (Hevy)" }).click();
+    await expect(page.getByText("Merging Leg day (Hevy) into Garmin…")).toBeVisible();
+    await page.reload();
+    await leg.getByRole("button", { name: "Undo Leg day (Hevy)" }).click();
+
+    await expect(page.getByText("Not changed")).toBeVisible();
+    await expect(leg.getByRole("button", { name: "Merge Leg day (Hevy)" })).toBeVisible();
+  });
+
   test("Merge, left alone past the window, is applied and the row leaves awaiting", async ({
     page,
   }) => {
@@ -106,7 +122,7 @@ test.describe("merge undo window", () => {
     const leg = row(page);
 
     await leg.getByRole("button", { name: "Merge Leg day (Hevy)" }).click();
-    await expect(leg.getByRole("button", { name: "Undo Leg day (Hevy)" })).toBeVisible();
+    await expect(leg.getByText("Applying shortly")).toBeVisible();
 
     await expect(page.getByText("Merged Leg day (Hevy).")).toBeVisible({ timeout: 15_000 });
     await expect(leg.getByRole("button", { name: "Merge Leg day (Hevy)" })).toHaveCount(0);

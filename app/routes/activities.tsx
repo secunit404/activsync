@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import {
   Navigate,
   Outlet,
@@ -33,6 +33,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { useActivityActions } from "@/hooks/use-activity-actions";
 import { usePublishQueue } from "@/hooks/use-publish-queue";
+import { useRowFocus } from "@/hooks/use-row-focus";
 import { selectAllState, useSelection } from "@/hooks/use-selection";
 import {
   ApiError,
@@ -190,6 +191,7 @@ export function ActivitiesView({
   const selection = useSelection();
   const activityActions = useActivityActions();
   const publishQueue = usePublishQueue();
+  useRowFocus(useMemo(() => data.items.map((item) => item.garminActivityId), [data.items]));
   const dismissCatchUp = useMutation({
     mutationFn: dismissCatchUpReport,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.appState }),
@@ -242,9 +244,9 @@ export function ActivitiesView({
   const excludableActivities = actionableActivities.filter((activity) =>
     isExcludableStatus(activity.publishStatus),
   );
-  const publishableIds = actionableActivities
-    .filter((activity) => isPublishableStatus(activity.publishStatus))
-    .map((activity) => activity.garminActivityId);
+  const publishableActivities = actionableActivities.filter((activity) =>
+    isPublishableStatus(activity.publishStatus),
+  );
 
   // Tell AppLayout to hide the mobile tab bar for as long as the bar is
   // occupying its slot, and restore it on unmount (navigating to another
@@ -255,7 +257,7 @@ export function ActivitiesView({
   }, [selectedCount, onTabBarHiddenChange]);
 
   const handlePublish = () => {
-    publishQueue.publishMany(publishableIds);
+    publishQueue.publishMany(publishableActivities);
     selection.clear();
   };
 
@@ -354,7 +356,7 @@ export function ActivitiesView({
       <BulkActionBar
         count={selectedCount}
         excludableCount={excludableActivities.length}
-        publishableCount={publishableIds.length}
+        publishableCount={publishableActivities.length}
         onClear={selection.clear}
         onExclude={handleExclude}
         onPublish={handlePublish}
