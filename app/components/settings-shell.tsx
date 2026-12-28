@@ -128,7 +128,7 @@ export function ConnectionStatus({
   name: string;
   connected: boolean;
   status: string;
-  meta?: string;
+  meta?: ReactNode;
   action?: ReactNode;
 }) {
   return (
@@ -146,14 +146,16 @@ export function ConnectionStatus({
       <div className="min-w-0 flex-1">
         <p className="text-[14.5px] font-semibold">{name}</p>
         <p className="font-mono text-xs text-muted-foreground">{status}</p>
-        {meta ? (
+        {typeof meta === "string" && meta ? (
           <p
             className="truncate font-mono text-xs text-muted-foreground"
             title={meta}
           >
             {meta}
           </p>
-        ) : null}
+        ) : (
+          meta
+        )}
       </div>
       {action}
     </div>

@@ -534,6 +534,27 @@ async fn a_match_on_a_fresh_install_waits_for_review() {
 }
 
 #[tokio::test]
+async fn a_match_after_a_first_connect_in_settings_waits_even_with_automatic_stored() {
+    let h = harness(true, new_workout_route());
+    assert_eq!(
+        h.config("settings").unwrap()["hevy_match_mode"],
+        json!("automatic")
+    );
+    let (status, body) = call(
+        &h.app,
+        "/api/v1/settings/hevy/credentials",
+        json!({"apiKey": "key"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    h.poll_hevy().await;
+
+    assert_eq!(h.workout("w1").status, "awaiting_match");
+    assert_eq!(h.garmin_writes(), Vec::<String>::new());
+}
+
+#[tokio::test]
 async fn a_stored_automatic_still_applies_a_match_without_asking() {
     let h = harness(true, new_workout_route());
     h.connect_key();

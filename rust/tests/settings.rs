@@ -674,6 +674,128 @@ async fn hevy_settings_save_and_reject_bad_input() {
     );
 }
 
+async fn connect_hevy(app: &Router, api_key: &str) {
+    ok(
+        app,
+        Method::POST,
+        "/api/v1/settings/hevy/credentials",
+        Some(json!({"apiKey": api_key})),
+    )
+    .await;
+}
+
+async fn hevy_state(app: &Router) -> Value {
+    ok(app, Method::GET, "/api/v1/settings", None).await["hevy"].clone()
+}
+
+async fn save_hevy(app: &Router, change: Value) {
+    let mut body = hevy_body();
+    body.as_object_mut()
+        .unwrap()
+        .extend(change.as_object().unwrap().clone());
+    ok(app, Method::PUT, "/api/v1/settings/hevy", Some(body)).await;
+}
+
+fn store_config(state: &AppState, key: &str, value: Value) {
+    db::set_config_value(&state.db.lock(), key, &value).unwrap();
+}
+
+#[tokio::test]
+async fn connecting_hevy_in_settings_switches_its_sync_on() {
+    let (_, app) = app(true);
+    assert_eq!(hevy_state(&app).await["enabled"], false);
+
+    connect_hevy(&app, "k").await;
+    let hevy = hevy_state(&app).await;
+    assert_eq!(
+        (&hevy["enabled"], &hevy["status"]),
+        (&json!(true), &json!("Connected"))
+    );
+
+    ok(&app, Method::DELETE, "/api/v1/settings/hevy", None).await;
+    assert_eq!(hevy_state(&app).await["enabled"], false);
+    connect_hevy(&app, "k").await;
+    assert_eq!(hevy_state(&app).await["enabled"], true);
+}
+
+#[tokio::test]
+async fn replacing_the_hevy_key_keeps_sync_and_match_handling_as_chosen() {
+    let (state, app) = app(true);
+    connect_hevy(&app, "k").await;
+    for enabled in [false, true] {
+        save_hevy(&app, json!({"enabled": enabled, "matchMode": "automatic"})).await;
+        for auth_ok in [true, false] {
+            store_config(&state, "hevy_auth_ok", json!(auth_ok));
+            connect_hevy(&app, "k2").await;
+            let hevy = hevy_state(&app).await;
+            assert_eq!(
+                (&hevy["connected"], &hevy["enabled"], &hevy["matchMode"]),
+                (&json!(true), &json!(enabled), &json!("automatic")),
+                "old key accepted: {auth_ok}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_first_hevy_connect_reviews_matches_even_with_automatic_stored() {
+    let (state, app) = app(true);
+    store_config(
+        &state,
+        "settings",
+        json!({"hevy_match_mode": "automatic", "hevy_watch_strategy": "replace"}),
+    );
+    connect_hevy(&app, "k").await;
+    let hevy = hevy_state(&app).await;
+    assert_eq!(
+        (&hevy["enabled"], &hevy["matchMode"]),
+        (&json!(true), &json!("review"))
+    );
+}
+
+#[tokio::test]
+async fn reconnecting_hevy_keeps_automatic_once_it_has_synced() {
+    let (state, app) = app(true);
+    connect_hevy(&app, "k").await;
+    save_hevy(&app, json!({"matchMode": "automatic"})).await;
+    store_config(
+        &state,
+        "hevy_last_success_at",
+        json!("2026-11-10T12:00:00+00:00"),
+    );
+    ok(&app, Method::DELETE, "/api/v1/settings/hevy", None).await;
+
+    connect_hevy(&app, "k").await;
+    let hevy = hevy_state(&app).await;
+    assert_eq!(
+        (&hevy["enabled"], &hevy["matchMode"]),
+        (&json!(true), &json!("automatic"))
+    );
+}
+
+#[tokio::test]
+async fn the_hevy_status_says_when_sync_is_off() {
+    let (state, app) = app(true);
+    connect_hevy(&app, "k").await;
+    save_hevy(&app, json!({"enabled": false})).await;
+    let off = "Connected — sync is off";
+    assert_eq!(hevy_state(&app).await["status"], off);
+    assert_eq!(
+        ok(&app, Method::GET, "/api/v1/app", None).await["hevy"],
+        json!({"enabled": false, "connected": true, "status": off})
+    );
+
+    store_config(&state, "hevy_auth_ok", json!(false));
+    assert_eq!(
+        hevy_state(&app).await["status"],
+        "Needs attention — Hevy rejected the API key"
+    );
+    store_config(&state, "hevy_auth_ok", json!(true));
+
+    save_hevy(&app, json!({"enabled": true})).await;
+    assert_eq!(hevy_state(&app).await["status"], "Connected");
+}
+
 #[tokio::test]
 async fn device_options_and_access_section_load() {
     let (_, app) = app(true);

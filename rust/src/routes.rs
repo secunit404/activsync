@@ -151,8 +151,8 @@ pub async fn app_state(State(state): State<AppState>) -> ApiResult<AppStateRespo
     let conn = state.db.lock();
     let connections = view::connection_status(&conn, Utc::now())?;
     let step = onboarding::setup_step(&conn, &connections, state.auth.disabled)?;
-    let (hevy_connected, hevy_status) = view::hevy_connection(&conn)?;
     let cfg = config::load_config(&conn)?;
+    let (hevy_connected, hevy_status) = view::hevy_connection(&conn, &cfg)?;
     let catch_up_report = db::get_config_value(&conn, "catch_up_report")?.filter(|v| !v.is_null());
     let display = version::display_version();
     Ok(Json(AppStateResponse {

@@ -3,6 +3,7 @@ use rusqlite::Connection;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use crate::config::Config;
 use crate::db::{self, ActivityRow, DbResult};
 use crate::hevy_wait::{self, HevyWait};
 use crate::timefmt;
@@ -341,7 +342,7 @@ pub fn connection_status(conn: &Connection, now: DateTime<Utc>) -> DbResult<Conn
 }
 
 /// The Hevy card's connection line.
-pub fn hevy_connection(conn: &Connection) -> DbResult<(bool, String)> {
+pub fn hevy_connection(conn: &Connection, cfg: &Config) -> DbResult<(bool, String)> {
     let api_key = db::truthy(db::get_config_value(conn, "hevy_api_key")?.as_ref());
     let auth_ok = db::get_config_value(conn, "hevy_auth_ok")?;
     let rejected = matches!(auth_ok, Some(Value::Bool(false)));
@@ -349,6 +350,8 @@ pub fn hevy_connection(conn: &Connection) -> DbResult<(bool, String)> {
         "Not connected"
     } else if rejected {
         "Needs attention — Hevy rejected the API key"
+    } else if !db::truthy(cfg.get("hevy_enabled")) {
+        "Connected — sync is off"
     } else {
         "Connected"
     };

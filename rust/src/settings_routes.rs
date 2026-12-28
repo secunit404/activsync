@@ -314,6 +314,18 @@ async fn prefetch_templates(state: &AppState, hevy: Option<&HevyClient>) {
     }
 }
 
+/// 0.5.0 and earlier stored `automatic` as a default, and it changes Garmin
+/// activities without asking. It is kept only if Hevy has synced before.
+fn enable_hevy_sync(conn: &Connection) -> db::DbResult<()> {
+    let synced_before = db::truthy(db::get_config_value(conn, "hevy_last_success_at")?.as_ref());
+    config::edit(conn, |cfg| {
+        cfg.set("hevy_enabled", json!(true));
+        if !synced_before {
+            cfg.set("hevy_match_mode", json!("review"));
+        }
+    })
+}
+
 async fn connect_hevy(state: &AppState, api_key: &str, in_setup: bool) -> Result<(), ApiError> {
     let api_key = api_key.trim();
     if api_key.is_empty() {
@@ -322,17 +334,20 @@ async fn connect_hevy(state: &AppState, api_key: &str, in_setup: bool) -> Result
     let hevy = validate_hevy_key(state, api_key).await?;
     {
         let conn = state.db.lock();
+        let had_key = db::truthy(db::get_config_value(&conn, "hevy_api_key")?.as_ref());
         db::set_config_value(&conn, "hevy_api_key", &json!(api_key))?;
         db::set_config_value(&conn, "hevy_auth_ok", &json!(true))?;
         if !db::truthy(db::get_config_value(&conn, "hevy_events_cursor")?.as_ref()) {
             db::set_config_value(&conn, "hevy_events_cursor", &json!(db::iso(Utc::now())))?;
+        }
+        if in_setup || !had_key {
+            enable_hevy_sync(&conn)?;
         }
     }
     prefetch_templates(state, hevy.as_ref()).await;
     if in_setup {
         let conn = state.db.lock();
         db::set_config_value(&conn, "setup_hevy_done", &json!(true))?;
-        config::edit(&conn, |cfg| cfg.set("hevy_enabled", json!(true)))?;
     }
     Ok(())
 }
