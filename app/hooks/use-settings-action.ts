@@ -10,6 +10,8 @@ export function useSettingsAction<
   TResult extends { message: string } = SettingsActionResult,
 >(
   mutationFn: (variables: TVariables) => Promise<TResult>,
+  /** Off for a form that shows `error` itself. */
+  { toastErrors = true }: { toastErrors?: boolean } = {},
 ) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -25,6 +27,7 @@ export function useSettingsAction<
       toast.success(result.message);
     },
     onError: (error) => {
+      if (!toastErrors) return;
       toast.error(error.message, { duration: ERROR_TOAST_DURATION_MS });
     },
   });

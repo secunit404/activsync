@@ -433,7 +433,7 @@ async fn a_verification_code_finishes_a_reconnect_and_a_wrong_one_can_be_retried
         json!({"code": "000000"}),
     )
     .await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(status, StatusCode::BAD_REQUEST);
     let detail = body["detail"].as_str().unwrap();
     assert!(detail.starts_with("MFA verification failed: ['https://sso.garmin.com/mobile/api/mfa/verifyCode: INVALID_MFA_CODE', "), "{detail}");
     assert!(h.saved_session().is_none());
@@ -656,7 +656,7 @@ async fn a_widget_code_is_requested_and_can_be_retried() {
         json!({"code": "000000"}),
     )
     .await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["detail"], "Widget MFA failed: Invalid code");
 
     let (status, body) = send(

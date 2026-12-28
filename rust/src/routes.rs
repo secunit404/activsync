@@ -25,6 +25,8 @@ const PUBLISH_STATUSES: [&str; 5] = ["pending", "held", "published", "missing", 
 const REVIEW_STATUSES: [&str; 2] = ["held", "missing"];
 const PAGE_SIZES: [i64; 4] = [10, 20, 50, 100];
 
+/// Outside `/api/v1/auth/` the web app reads a 401 as an ended session and
+/// leaves for `/login`, so a credential Garmin, Hevy or Strava refused is a 400.
 pub struct ApiError {
     status: StatusCode,
     detail: String,

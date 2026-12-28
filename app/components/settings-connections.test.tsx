@@ -7,17 +7,33 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SettingsState } from "@/lib/api";
 import { ConnectionsSettings } from "./settings-connections";
 
-const { saveStravaCredentials, saveHevyCredentials, startStravaConnect } = vi.hoisted(
-  () => ({
-    saveStravaCredentials: vi.fn(),
-    saveHevyCredentials: vi.fn(),
-    startStravaConnect: vi.fn(),
-  }),
-);
+const {
+  cancelGarminMfa,
+  completeGarminMfa,
+  reconnectGarmin,
+  saveStravaCredentials,
+  saveHevyCredentials,
+  startStravaConnect,
+} = vi.hoisted(() => ({
+  cancelGarminMfa: vi.fn(),
+  completeGarminMfa: vi.fn(),
+  reconnectGarmin: vi.fn(),
+  saveStravaCredentials: vi.fn(),
+  saveHevyCredentials: vi.fn(),
+  startStravaConnect: vi.fn(),
+}));
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
-  return { ...actual, saveStravaCredentials, saveHevyCredentials, startStravaConnect };
+  return {
+    ...actual,
+    cancelGarminMfa,
+    completeGarminMfa,
+    reconnectGarmin,
+    saveStravaCredentials,
+    saveHevyCredentials,
+    startStravaConnect,
+  };
 });
 
 const STRAVA_AUTHORIZE =
@@ -91,13 +107,15 @@ function renderConnections(state: SettingsState = baseState) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  render(
+  const tree = (current: SettingsState) => (
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <ConnectionsSettings state={state} />
+        <ConnectionsSettings state={current} />
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const { rerender } = render(tree(state));
+  return { update: (next: SettingsState) => rerender(tree(next)) };
 }
 
 /** Opens the dialog for one connection row, scoped by that row's testid so
@@ -254,4 +272,91 @@ test("a disconnected Hevy dialog asks for a key instead", async () => {
 
   expect(within(dialog).getByLabelText("Hevy API key")).toBeVisible();
   expect(within(dialog).queryByRole("button", { name: "Disconnect" })).toBeNull();
+});
+
+const awaitingCode: SettingsState = {
+  ...baseState,
+  setup: { ...baseState.setup, mfaRequired: true },
+};
+
+test("a wrong Garmin code shows the error in the dialog and keeps the code for another try", async () => {
+  completeGarminMfa.mockRejectedValueOnce(new Error("Invalid MFA code"));
+  completeGarminMfa.mockResolvedValueOnce({ message: "Garmin verified and connected." });
+  renderConnections(awaitingCode);
+  const dialog = screen.getByRole("dialog");
+  const code = within(dialog).getByLabelText("Verification code");
+
+  await userEvent.type(code, "000000");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Verify code" }));
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Invalid MFA code");
+  expect(code).toHaveValue("000000");
+
+  await userEvent.clear(code);
+  await userEvent.type(code, "123456");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Verify code" }));
+
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(completeGarminMfa.mock.calls.map(([sent]) => sent)).toEqual(["000000", "123456"]);
+});
+
+test("a new Garmin code starts with an empty field and no old error", async () => {
+  completeGarminMfa.mockRejectedValue(new Error("Invalid MFA code"));
+  cancelGarminMfa.mockResolvedValue({ message: "Garmin verification cancelled." });
+  reconnectGarmin.mockResolvedValue({ message: "Garmin sent a code.", mfaRequired: true });
+  const { update } = renderConnections(awaitingCode);
+
+  await userEvent.type(screen.getByLabelText("Verification code"), "000000");
+  await userEvent.click(screen.getByRole("button", { name: "Verify code" }));
+  await screen.findByRole("alert");
+  await userEvent.click(screen.getByRole("button", { name: "Cancel verification" }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  update(baseState);
+  const dialog = await openDialog("garmin-connect");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Reconnect" }));
+  await vi.waitFor(() => expect(reconnectGarmin).toHaveBeenCalled());
+  update(awaitingCode);
+
+  expect(await screen.findByLabelText("Verification code")).toHaveValue("");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a refused Garmin sign-in shows the error in the dialog and keeps the password", async () => {
+  reconnectGarmin.mockRejectedValue(new Error("Could not connect to Garmin"));
+  renderConnections();
+  const dialog = await openDialog("garmin-connect");
+  const password = within(dialog).getByLabelText("Garmin password");
+
+  await userEvent.type(password, "wrong");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Reconnect" }));
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Could not connect to Garmin",
+  );
+  expect(password).toHaveValue("wrong");
+  expect(within(dialog).getByRole("button", { name: "Reconnect" })).toBeEnabled();
+});
+
+test.each([
+  { connected: true, label: "Replace API key", submit: "Save new key" },
+  { connected: false, label: "Hevy API key", submit: "Connect Hevy" },
+])("a rejected Hevy key shows the error under $label and stays typed", async ({
+  connected,
+  label,
+  submit,
+}) => {
+  saveHevyCredentials.mockRejectedValue(new Error("Hevy rejected that API key."));
+  renderConnections({ ...baseState, hevy: { ...baseState.hevy, connected } });
+  const dialog = await openDialog("hevy");
+  const key = within(dialog).getByLabelText(label);
+
+  await userEvent.type(key, "bad-key");
+  await userEvent.click(within(dialog).getByRole("button", { name: submit }));
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Hevy rejected that API key.",
+  );
+  expect(key).toHaveValue("bad-key");
+  expect(within(dialog).getByRole("button", { name: submit })).toBeEnabled();
 });

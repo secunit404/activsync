@@ -250,7 +250,7 @@ async fn a_rejected_key_is_not_saved() {
         json!({"apiKey": " bad "}),
     )
     .await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(
         body["detail"],
         "Hevy rejected that API key. Check the key and try again."
@@ -405,7 +405,7 @@ async fn backfill_reports_a_rejected_key_and_an_outage() {
         json!({"since": "2026-09-01"}),
     )
     .await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(
         body["detail"],
         "Hevy rejected the saved API key. Reconnect Hevy in Settings."

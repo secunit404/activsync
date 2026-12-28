@@ -409,7 +409,7 @@ async fn fetch_backfill(
     match hevy_backfill::fetch_since(&client, since, total).await {
         Ok(workouts) => Ok((workouts, total)),
         Err(HevyError::Auth) => Err(ApiError::new(
-            StatusCode::UNAUTHORIZED,
+            StatusCode::BAD_REQUEST,
             "Hevy rejected the saved API key. Reconnect Hevy in Settings.",
         )),
         Err(err) => Err(fetch_failed(&err)),

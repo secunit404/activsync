@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -215,6 +215,50 @@ test("resending calls setupGarmin again with the same credentials", async () => 
   );
 });
 
+test("a wrong code shows the error in the overlay and keeps the digits for another try", async () => {
+  completeGarminMfa.mockRejectedValue(new Error("Invalid MFA code"));
+  renderSetup({ ...baseState, setup: { ...baseState.setup, mfaRequired: true } });
+  const dialog = await screen.findByRole("dialog", { name: /verification code/i });
+  await userEvent.type(within(dialog).getByRole("textbox", { name: /digit 1/i }), "000000");
+  await userEvent.click(within(dialog).getAllByRole("button", { name: "Verify" })[0]);
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Invalid MFA code");
+  expect(within(dialog).getByRole("textbox", { name: /digit 6/i })).toHaveValue("0");
+  expect(within(dialog).getAllByRole("button", { name: "Verify" })[0]).toBeEnabled();
+});
+
+test("resending clears the old code's error, and a failed resend shows in the overlay", async () => {
+  completeGarminMfa.mockRejectedValue(new Error("Invalid MFA code"));
+  setupGarmin.mockResolvedValueOnce(actionResult);
+  setupGarmin.mockRejectedValueOnce(new Error("Could not connect to Garmin"));
+  renderSetup({ ...baseState, setup: { ...baseState.setup, mfaRequired: true } });
+  const dialog = await screen.findByRole("dialog", { name: /verification code/i });
+  await userEvent.type(within(dialog).getByRole("textbox", { name: /digit 1/i }), "000000");
+  await userEvent.click(within(dialog).getAllByRole("button", { name: "Verify" })[0]);
+  await within(dialog).findByRole("alert");
+
+  await userEvent.click(within(dialog).getAllByRole("button", { name: "Resend code" })[0]);
+  await vi.waitFor(() => expect(within(dialog).queryByRole("alert")).toBeNull());
+
+  await userEvent.click(within(dialog).getAllByRole("button", { name: "Resend code" })[0]);
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Could not connect to Garmin",
+  );
+});
+
+test("a refused Garmin sign-in shows the error in the step and keeps what was typed", async () => {
+  setupGarmin.mockRejectedValue(new Error("Could not connect to Garmin"));
+  renderSetup(baseState);
+  await userEvent.type(screen.getByLabelText("Email"), "athlete@example.com");
+  await userEvent.type(screen.getByLabelText("Password"), "wrong");
+  await userEvent.click(screen.getByRole("button", { name: "Connect Garmin" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not connect to Garmin");
+  expect(screen.getByLabelText("Email")).toHaveValue("athlete@example.com");
+  expect(screen.getByLabelText("Password")).toHaveValue("wrong");
+  expect(screen.getByRole("button", { name: "Connect Garmin" })).toBeEnabled();
+});
+
 test("renders the Strava step", () => {
   renderSetup({ ...baseState, setup: { ...baseState.setup, step: "strava" } });
   expect(
@@ -313,6 +357,17 @@ test("renders the Hevy step with a skip option", async () => {
   renderSetup({ ...baseState, setup: { ...baseState.setup, step: "hevy" } });
   await userEvent.click(screen.getByRole("button", { name: "Skip for now" }));
   expect(skipHevy).toHaveBeenCalled();
+});
+
+test("a rejected Hevy key shows the error in the step and stays typed", async () => {
+  setupHevy.mockRejectedValue(new Error("Hevy rejected that API key."));
+  renderSetup({ ...baseState, setup: { ...baseState.setup, step: "hevy" } });
+  await userEvent.type(screen.getByLabelText("Hevy API key"), "bad-key");
+  await userEvent.click(screen.getByRole("button", { name: "Connect Hevy" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Hevy rejected that API key.");
+  expect(screen.getByLabelText("Hevy API key")).toHaveValue("bad-key");
+  expect(screen.getByRole("button", { name: "Connect Hevy" })).toBeEnabled();
 });
 
 test("renders the sync step and triggers the initial sync", async () => {

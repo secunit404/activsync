@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 
 import { ConnectionStatus, SettingsSection } from "@/components/settings-shell";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Field,
+  FieldError,
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field";
@@ -118,8 +119,8 @@ function GarminDialog({ state }: { state: SettingsState }) {
   const [email, setEmail] = useState(state.credentials.garminEmail);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
-  const reconnect = useSettingsAction(reconnectGarmin);
-  const mfa = useSettingsAction(completeGarminMfa);
+  const reconnect = useSettingsAction(reconnectGarmin, { toastErrors: false });
+  const mfa = useSettingsAction(completeGarminMfa, { toastErrors: false });
   const cancelMfa = useSettingsAction(cancelGarminMfa);
   const pending = reconnect.isPending || mfa.isPending || cancelMfa.isPending;
 
@@ -182,10 +183,9 @@ function GarminDialog({ state }: { state: SettingsState }) {
           <form
             id={GARMIN_FORM_ID}
             className="grid gap-4"
-            onSubmit={async (event) => {
+            onSubmit={(event) => {
               event.preventDefault();
-              await mfa.mutateAsync(code);
-              setOpen(false);
+              mfa.mutate(code, { onSuccess: () => setOpen(false) });
             }}
           >
             <Field>
@@ -201,19 +201,28 @@ function GarminDialog({ state }: { state: SettingsState }) {
                 onChange={(event) => setCode(event.target.value)}
                 required
               />
+              <FieldError>{mfa.error?.message}</FieldError>
             </Field>
           </form>
         ) : (
           <form
             id={GARMIN_FORM_ID}
             className="grid gap-4"
-            onSubmit={async (event) => {
+            onSubmit={(event) => {
               event.preventDefault();
-              const result = await reconnect.mutateAsync({ email, password });
-              if (!result.mfaRequired) {
-                setPassword("");
-                setOpen(false);
-              }
+              setCode("");
+              mfa.reset();
+              reconnect.mutate(
+                { email, password },
+                {
+                  onSuccess: (result) => {
+                    if (!result.mfaRequired) {
+                      setPassword("");
+                      setOpen(false);
+                    }
+                  },
+                },
+              );
             }}
           >
             <FieldGroup>
@@ -255,6 +264,7 @@ function GarminDialog({ state }: { state: SettingsState }) {
                   }
                 />
               </Field>
+              <FieldError>{reconnect.error?.message}</FieldError>
             </FieldGroup>
           </form>
         )}
@@ -387,8 +397,18 @@ function HevyDialog({ state }: { state: SettingsState }) {
   const [open, setOpen] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const [apiKey, setApiKey] = useState("");
-  const connect = useSettingsAction(saveHevyCredentials);
+  const connect = useSettingsAction(saveHevyCredentials, { toastErrors: false });
   const disconnect = useSettingsAction(disconnectHevy);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    connect.mutate(apiKey, {
+      onSuccess: () => {
+        setApiKey("");
+        setOpen(false);
+      },
+    });
+  }
 
   return (
     <>
@@ -447,12 +467,7 @@ function HevyDialog({ state }: { state: SettingsState }) {
           <form
             id={HEVY_FORM_ID}
             className="grid gap-4"
-            onSubmit={async (event) => {
-              event.preventDefault();
-              await connect.mutateAsync(apiKey);
-              setApiKey("");
-              setOpen(false);
-            }}
+            onSubmit={submit}
           >
             <p className="rounded-lg border border-border/70 bg-background p-3 font-mono text-xs text-muted-foreground">
               <MetaList items={["API key saved", state.hevy.status]} />
@@ -476,18 +491,14 @@ function HevyDialog({ state }: { state: SettingsState }) {
                 onChange={(event) => setApiKey(event.target.value)}
                 placeholder="Leave blank to keep the saved key"
               />
+              <FieldError>{connect.error?.message}</FieldError>
             </Field>
           </form>
         ) : (
           <form
             id={HEVY_FORM_ID}
             className="grid gap-4"
-            onSubmit={async (event) => {
-              event.preventDefault();
-              await connect.mutateAsync(apiKey);
-              setApiKey("");
-              setOpen(false);
-            }}
+            onSubmit={submit}
           >
             <Field>
               <FieldLabel htmlFor="settings-hevy-api-key">
@@ -501,6 +512,7 @@ function HevyDialog({ state }: { state: SettingsState }) {
                 onChange={(event) => setApiKey(event.target.value)}
                 required
               />
+              <FieldError>{connect.error?.message}</FieldError>
             </Field>
           </form>
         )}
