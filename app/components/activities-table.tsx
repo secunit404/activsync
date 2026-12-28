@@ -122,10 +122,18 @@ function ActivityRow({
           onCheckedChange={() => onToggle(activity.garminActivityId)}
         />
       </td>
-      <td className="min-w-0 px-2 py-3">
-        <div className="flex min-w-0 flex-col gap-0.5">
+      {/* A table column is never narrower than its content's minimum, which for
+          an unwrapped title is all of it. The zero-minimum grid track removes
+          that, so a long title truncates; the invisible copy restores up to
+          154px of it, so a short one stays whole when space is tight. */}
+      <td
+        data-title={activity.title}
+        className="px-2 py-3 after:invisible after:block after:h-0 after:max-w-[154px] after:overflow-hidden after:font-semibold after:whitespace-nowrap after:content-[attr(data-title)]"
+      >
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
           <Link
             to={href}
+            title={activity.title}
             data-activity-link={activity.garminActivityId}
             className="truncate font-semibold hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             onClick={(event) => event.stopPropagation()}
