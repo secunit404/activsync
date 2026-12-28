@@ -445,7 +445,7 @@ async fn restore_without_body_follows_held_categories() {
 }
 
 fn set_undo_delay(h: &Harness, seconds: i64) {
-    config::edit(&h.state.db.lock(), false, |cfg| {
+    config::edit(&h.state.db.lock(), |cfg| {
         cfg.set("undo_delay_seconds", json!(seconds))
     })
     .unwrap();

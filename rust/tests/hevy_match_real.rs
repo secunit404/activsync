@@ -138,7 +138,6 @@ fn case(exercise: Value, template_status: u16, expired: bool) -> Case {
         events: events.clone(),
         clients,
         hevy_http,
-        development: false,
     };
     let scheduler = HevyMatchScheduler::new(db.clone(), events, Arc::new(|| 1_000.0), 0.0)
         .with_applier(Arc::new(applier));

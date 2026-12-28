@@ -244,7 +244,6 @@ impl Harness {
         let garmin = self.clients.garmin().await.unwrap();
         let leg = RealHevyLeg {
             http: self.hevy_http.clone(),
-            development: false,
         };
         let now = Utc.with_ymd_and_hms(2026, 11, 10, 12, 0, 0).unwrap();
         leg.run(&self.db, &garmin, None, now).await.unwrap();

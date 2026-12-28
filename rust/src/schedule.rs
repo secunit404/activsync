@@ -31,7 +31,7 @@ const RESULT_RETENTION_SECONDS: f64 = 3600.0;
 const MAX_SLEEP_SECONDS: f64 = 30.0;
 
 pub fn configured_window_seconds(conn: &Connection) -> DbResult<f64> {
-    Ok(crate::config::load_config(conn, false)?.int("undo_delay_seconds") as f64)
+    Ok(crate::config::load_config(conn)?.int("undo_delay_seconds") as f64)
 }
 
 #[derive(Debug, Clone, PartialEq)]

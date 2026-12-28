@@ -129,7 +129,6 @@ pub struct RealMatchApplier {
     pub events: EventBus,
     pub clients: Arc<dyn Clients>,
     pub hevy_http: Http,
-    pub development: bool,
 }
 
 impl RealMatchApplier {
@@ -139,10 +138,9 @@ impl RealMatchApplier {
         let garmin = poller::open_garmin(&self.db, &self.events, self.clients.as_ref(), now)
             .await
             .map_err(|e| failed(&e))?;
-        let (hevy, profile, cfg) =
-            hevy_context(&self.db, &garmin, &self.hevy_http, self.development, now)
-                .await
-                .map_err(|e| failed(&e))?;
+        let (hevy, profile, cfg) = hevy_context(&self.db, &garmin, &self.hevy_http, now)
+            .await
+            .map_err(|e| failed(&e))?;
         let apply = Apply {
             db: &self.db,
             garmin: &garmin,

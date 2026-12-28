@@ -414,7 +414,7 @@ async fn the_hevy_leg_runs_like_python() {
             scenario.get("strava").cloned().unwrap_or(json!({})),
             &strava_calls,
         );
-        let cfg = config::load_config(&db.lock(), false).unwrap();
+        let cfg = config::load_config(&db.lock()).unwrap();
         let apply = Apply {
             db: &db,
             garmin: &garmin,
@@ -469,7 +469,7 @@ async fn a_match_choice_applies_like_python() {
         let calls = Calls::default();
         let garmin = fake_garmin(choice.get("garmin").cloned().unwrap_or(json!({})), &calls);
         let hevy = fake_hevy(json!({}), &Calls::default());
-        let cfg = config::load_config(&db.lock(), false).unwrap();
+        let cfg = config::load_config(&db.lock()).unwrap();
         let apply = Apply {
             db: &db,
             garmin: &garmin,

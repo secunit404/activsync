@@ -150,7 +150,7 @@ pub async fn settings_state(State(state): State<AppState>) -> ApiResult<Settings
     let conn = state.db.lock();
     let connections = view::connection_status(&conn, Utc::now())?;
     let step = onboarding::setup_step(&conn, &connections, state.auth.disabled)?;
-    let cfg = config::load_config(&conn, state.development)?;
+    let cfg = config::load_config(&conn)?;
     let garmin = db::get_config_value(&conn, "garmin_credentials")?.unwrap_or(Value::Null);
     let strava = db::get_config_value(&conn, "strava_credentials")?.unwrap_or(Value::Null);
     let held = cfg.held_activity_types();
@@ -333,9 +333,7 @@ async fn connect_hevy(state: &AppState, api_key: &str, in_setup: bool) -> Result
     if in_setup {
         let conn = state.db.lock();
         db::set_config_value(&conn, "setup_hevy_done", &json!(true))?;
-        config::edit(&conn, state.development, |cfg| {
-            cfg.set("hevy_enabled", json!(true))
-        })?;
+        config::edit(&conn, |cfg| cfg.set("hevy_enabled", json!(true)))?;
     }
     Ok(())
 }
@@ -378,9 +376,7 @@ pub async fn disconnect_hevy(State(state): State<AppState>) -> ApiResult<ActionR
     let conn = state.db.lock();
     db::set_config_value(&conn, "hevy_api_key", &Value::Null)?;
     db::set_config_value(&conn, "hevy_auth_ok", &Value::Null)?;
-    config::edit(&conn, state.development, |cfg| {
-        cfg.set("hevy_enabled", json!(false))
-    })?;
+    config::edit(&conn, |cfg| cfg.set("hevy_enabled", json!(false)))?;
     state.events.publish("refresh");
     action(&state, &conn, "Hevy disconnected.", false)
 }
@@ -422,7 +418,7 @@ pub async fn save_preferences(
         )));
     }
     let conn = state.db.lock();
-    config::edit(&conn, state.development, |cfg| {
+    config::edit(&conn, |cfg| {
         cfg.set("display_timezone", json!(p.display_timezone));
         cfg.set(
             "garmin_poll_interval_minutes",
@@ -473,9 +469,7 @@ pub async fn save_activity_types(
         .into_iter()
         .filter(|k| !payload.autosync_types.contains(k))
         .collect();
-    config::edit(&conn, state.development, |cfg| {
-        cfg.set("held_activity_types", json!(held))
-    })?;
+    config::edit(&conn, |cfg| cfg.set("held_activity_types", json!(held)))?;
     onboarding::reconcile_held_activities(&conn, &held)?;
     state.events.publish("refresh");
     action(&state, &conn, "Auto-sync settings saved.", false)
@@ -587,7 +581,7 @@ pub async fn save_hevy_settings(
         stored_profile.insert("sex".into(), json!(v));
     }
     let conn = state.db.lock();
-    config::edit(&conn, state.development, |cfg| {
+    config::edit(&conn, |cfg| {
         cfg.set("hevy_enabled", json!(p.enabled));
         cfg.set("hevy_watch_strategy", json!(p.watch_strategy));
         cfg.set("hevy_match_mode", json!(p.match_mode));

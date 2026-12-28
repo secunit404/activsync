@@ -13,7 +13,7 @@ use crate::strava_client::{self, StravaError};
 /// after it ended to have seen the workout, so it is not published bare and
 /// then replaced.
 fn under_hevy_settlement_hold(conn: &rusqlite::Connection, row: &ActivityRow) -> SyncResult<bool> {
-    let cfg = config::load_config(conn, false)?;
+    let cfg = config::load_config(conn)?;
     if !db::truthy(cfg.get("hevy_enabled")) {
         return Ok(false);
     }
@@ -142,7 +142,7 @@ fn strength_document(db: &Db, garmin_activity_id: i64, fit: &[u8]) -> SyncResult
         return Ok(None);
     }
     let payload = if payload.is_empty() { "{}" } else { &payload };
-    let tz = config::load_config(&conn, false)?
+    let tz = config::load_config(&conn)?
         .get("display_timezone")
         .and_then(Value::as_str)
         .map(str::to_string);

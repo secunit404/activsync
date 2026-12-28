@@ -149,7 +149,7 @@ pub async fn app_state(State(state): State<AppState>) -> ApiResult<AppStateRespo
     let connections = view::connection_status(&conn, Utc::now())?;
     let step = onboarding::setup_step(&conn, &connections, state.auth.disabled)?;
     let (hevy_connected, hevy_status) = view::hevy_connection(&conn)?;
-    let cfg = config::load_config(&conn, state.development)?;
+    let cfg = config::load_config(&conn)?;
     let catch_up_report = db::get_config_value(&conn, "catch_up_report")?.filter(|v| !v.is_null());
     let display = version::display_version();
     Ok(Json(AppStateResponse {
@@ -346,7 +346,7 @@ pub async fn activities_page(
     }
 
     let conn = state.db.lock();
-    let tz_name = config::load_config(&conn, state.development)?.display_timezone();
+    let tz_name = config::load_config(&conn)?.display_timezone();
     let tz = timefmt::parse_tz(&tz_name);
     let all = view::activities_view(&conn, sort == "oldest", &tz_name)?;
     let (week_start, week_end) = timefmt::current_week(Utc::now(), tz);
@@ -623,7 +623,7 @@ pub async fn restore_activity(
     match payload {
         Some(p) => db::set_publish_status(&conn, id, &p.status, p.hold_reason())?,
         None => {
-            let held = config::load_config(&conn, state.development)?.held_activity_types();
+            let held = config::load_config(&conn)?.held_activity_types();
             if held.contains(&activity.activity_type) {
                 db::set_publish_status(&conn, id, "held", Some("category"))?;
             } else {
