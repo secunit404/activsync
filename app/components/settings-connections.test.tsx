@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import type { SettingsState } from "@/lib/api";
 import { ConnectionsSettings } from "./settings-connections";
@@ -246,6 +246,37 @@ test("the footer's submit button targets the form in the sheet body", async () =
   const formId = submit.getAttribute("form");
   expect(formId).toBeTruthy();
   expect(dialog.querySelector(`form#${formId}`)).not.toBeNull();
+});
+
+test("with Hevy sync off, its row leads to the switch that turns it on", async () => {
+  const section = document.createElement("section");
+  section.id = "hevy";
+  section.scrollIntoView = vi.fn();
+  section.innerHTML = '<button id="hevy-enabled">switch</button>';
+  document.body.append(section);
+  onTestFinished(() => section.remove());
+  renderConnections({
+    ...baseState,
+    hevy: { ...baseState.hevy, enabled: false, status: "Connected — sync is off" },
+  });
+  const row = screen.getByTestId("connection-status-hevy");
+
+  expect(within(row).getByText("Connected — sync is off")).toBeVisible();
+  await userEvent.click(
+    within(row).getByRole("button", { name: "Turn it on below" }),
+  );
+  expect(section.scrollIntoView).toHaveBeenCalled();
+  expect(document.getElementById("hevy-enabled")).toHaveFocus();
+});
+
+test.each([
+  ["sync is on", { connected: true, enabled: true }],
+  ["Hevy is not connected", { connected: false, enabled: false }],
+])("the Hevy row does not offer to turn sync on when %s", (_, hevy) => {
+  renderConnections({ ...baseState, hevy: { ...baseState.hevy, ...hevy } });
+
+  const row = screen.getByTestId("connection-status-hevy");
+  expect(within(row).queryByRole("button", { name: "Turn it on below" })).toBeNull();
 });
 
 test("a disconnected Hevy dialog asks for a key instead", async () => {

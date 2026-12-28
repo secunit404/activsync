@@ -55,6 +55,17 @@ export function ConnectionsSettings({ state }: { state: SettingsState }) {
           name="Hevy"
           connected={state.hevy.connected}
           status={state.hevy.status}
+          meta={
+            state.hevy.connected && !state.hevy.enabled ? (
+              <button
+                type="button"
+                className="relative block rounded-sm font-mono text-xs text-foreground underline underline-offset-3 outline-none after:absolute after:-inset-x-2 after:-inset-y-3.5 hover:text-primary focus-visible:ring-3 focus-visible:ring-ring"
+                onClick={showHevySwitch}
+              >
+                Turn it on below
+              </button>
+            ) : undefined
+          }
           action={<HevyDialog state={state} />}
         />
       </div>
@@ -93,6 +104,12 @@ export function ConnectionsSettings({ state }: { state: SettingsState }) {
       </div>
     </SettingsSection>
   );
+}
+
+/** Not a `#hevy` link: on the page it is already on, ScrollRestoration puts the old position back. */
+function showHevySwitch() {
+  document.getElementById("hevy")?.scrollIntoView();
+  document.getElementById("hevy-enabled")?.focus({ preventScroll: true });
 }
 
 /**
