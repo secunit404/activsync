@@ -42,7 +42,7 @@ export default function Setup() {
       </WizardCard>
     );
   }
-  if (status.isError) {
+  if (status.isLoadingError) {
     return (
       <WizardCard className="gap-5 p-7 md:p-10">
         <Alert variant="destructive">
@@ -83,7 +83,7 @@ function SignedInSetup() {
       </WizardCard>
     );
   }
-  if (settings.isError) {
+  if (settings.isLoadingError) {
     return (
       <WizardCard className="gap-5 p-7 md:p-10">
         <Alert variant="destructive">

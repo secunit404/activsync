@@ -96,7 +96,7 @@ export default function HevyMappings() {
     );
   }
 
-  if (tools.isError) {
+  if (tools.isLoadingError) {
     const apiError = tools.error instanceof ApiError ? tools.error : undefined;
     return (
       <PageContainer className="py-8">
