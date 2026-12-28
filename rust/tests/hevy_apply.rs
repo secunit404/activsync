@@ -382,7 +382,7 @@ async fn every_strategy_runs_like_python() {
         let (garmin, calls) = fake_garmin(scenario["garmin"].clone(), &fits);
         let mut raised = Value::Null;
         for tick in 0..scenario["ticks"].as_u64().unwrap_or(1) {
-            let cfg = config::load_config(&db.lock(), false).unwrap();
+            let cfg = config::load_config(&db.lock()).unwrap();
             let apply = Apply {
                 db: &db,
                 garmin: &garmin,
@@ -499,7 +499,7 @@ fn applying_runs_on_the_poller_threads() {
     fn assert_send<T: Send>(_: &T) {}
     let db = Db::open_in_memory().unwrap();
     let (garmin, _) = fake_garmin(json!({}), &Default::default());
-    let cfg = config::load_config(&db.lock(), false).unwrap();
+    let cfg = config::load_config(&db.lock()).unwrap();
     let profile = profile(&fixture()["profile"]);
     let apply = Apply {
         db: &db,

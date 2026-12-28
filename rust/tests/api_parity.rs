@@ -223,8 +223,7 @@ async fn the_app_state_reports_development_for_mock_data_only() {
         schedule::system_clock(),
         0.0,
         AuthConfig::sign_in_off(),
-    )
-    .with_development(true);
+    );
     let (_, body) = call(&build_app(state, None), Method::GET, "/api/v1/app", None).await;
     assert_eq!(body["development"], false);
 }

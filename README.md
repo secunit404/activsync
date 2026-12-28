@@ -80,7 +80,7 @@ State (database and Garmin tokens) is persisted under `./data` (mounted at
 | `ACTIVSYNC_DB_PATH` | `/config/activsync.db` | SQLite database path |
 | `ACTIVSYNC_GARMIN_TOKEN_DIR` | `/config/.garminconnect` | Garmin token storage |
 | `ACTIVSYNC_DEV_MOCK_DATA` | _(unset)_ | Dev only: seed fake data, no network |
-| `ACTIVSYNC_MANUAL_ONLY` | _(unset)_ | Disable Garmin/Strava polling; keep Hevy polling with reviewed matches |
+| `ACTIVSYNC_MANUAL_ONLY` | _(unset)_ | Disable Garmin/Strava polling; keep Hevy polling |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Proxy IPs trusted to set `X-Forwarded-Proto`/`-For` (see below) |
 | `ACTIVSYNC_PUBLIC_URL` | _(unset)_ | Public origin, e.g. `https://activsync.example.com`. Builds OAuth redirect URIs, is the expected `Origin`, and rejects other `Host` headers |
 | `ACTIVSYNC_ALLOWED_HOSTS` | _(unset)_ | Without a public URL, extra host names to accept besides IP addresses and `localhost`, comma-separated, e.g. `activsync.lan`. A leading dot (`.example.com`) also accepts subdomains |
@@ -303,9 +303,9 @@ make dev-real
 This uses the real `data/activsync.db` and Garmin token directory, serves the
 hot-reloading UI at <http://localhost:8382>, and disables the Garmin, Strava,
 and update-check background jobs. The Hevy polling leg stays active so the
-queue receives new workouts, and this mode always pauses on a match for your
-decision regardless of the Automatic setting — see
-[Hevy workouts](#hevy-workouts) for what the choices do.
+queue receives new workouts. A match pauses for your decision unless the
+database has match handling set to **Automatic**; check that in Settings before
+you start — see [Hevy workouts](#hevy-workouts) for what the choices do.
 
 Matched workouts remain publish-blocked while waiting. The normal Strava
 publishing and status polls stay off, although the Hevy leg may still refresh

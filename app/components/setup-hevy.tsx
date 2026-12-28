@@ -25,7 +25,9 @@ export function HevyStep({ pending, onConnect, onSkip }: HevyStepProps) {
         </h2>
         <p className="max-w-[52ch] text-sm leading-relaxed text-muted-foreground">
           Send your Hevy strength workouts to Garmin Connect and on to
-          Strava. The Hevy API requires a Hevy Pro subscription.
+          Strava. A workout that matches a Garmin activity waits for you to
+          choose how to combine them. The Hevy API requires a Hevy Pro
+          subscription.
         </p>
       </div>
       <form

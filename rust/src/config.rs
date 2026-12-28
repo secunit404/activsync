@@ -17,7 +17,7 @@ pub fn defaults() -> Map<String, Value> {
         "undo_delay_seconds": 5,
         "display_timezone": DEFAULT_TIMEZONE,
         "hevy_enabled": false,
-        "hevy_match_mode": "automatic",
+        "hevy_match_mode": "review",
         "hevy_title_template": DEFAULT_TITLE_TEMPLATE,
         "hevy_description_template": DEFAULT_TEMPLATE,
         "hevy_summary_on_structured": true,
@@ -91,17 +91,13 @@ impl Config {
     }
 }
 
-/// Defaults overlaid with the stored `settings` blob. In development mode a
-/// missing match mode reads as "review", as in the Python app.
-pub fn load_config(conn: &Connection, development: bool) -> DbResult<Config> {
+/// Defaults overlaid with the stored `settings` blob.
+pub fn load_config(conn: &Connection) -> DbResult<Config> {
     let mut cfg = defaults();
     let stored = match db::get_config_value(conn, "settings")? {
         Some(Value::Object(map)) => map,
         _ => Map::new(),
     };
-    if development && !stored.contains_key("hevy_match_mode") {
-        cfg.insert("hevy_match_mode".into(), json!("review"));
-    }
     cfg.extend(stored);
     if cfg.get("hevy_description_template").and_then(Value::as_str) == Some(LEGACY_DEFAULT_TEMPLATE)
     {
@@ -112,12 +108,8 @@ pub fn load_config(conn: &Connection, development: bool) -> DbResult<Config> {
 
 /// Load, change and save the settings blob as one unit. The caller holds the
 /// connection lock for the whole call, so no other writer can interleave.
-pub fn edit(
-    conn: &Connection,
-    development: bool,
-    change: impl FnOnce(&mut Config),
-) -> DbResult<()> {
-    let mut cfg = load_config(conn, development)?;
+pub fn edit(conn: &Connection, change: impl FnOnce(&mut Config)) -> DbResult<()> {
+    let mut cfg = load_config(conn)?;
     change(&mut cfg);
     db::set_config_value(conn, "settings", &Value::Object(cfg.0))
 }

@@ -5,8 +5,9 @@ use activsync::auth_guard::AuthConfig;
 use activsync::db::{self, Db};
 use activsync::garmin_client::{GarminClient, GarminError, Tokens};
 use activsync::hevy_db;
+use activsync::hevy_sync::RealHevyLeg;
 use activsync::net::{Http, HttpError};
-use activsync::poller::{BoxFuture, Clients};
+use activsync::poller::{BoxFuture, Clients, HevyLeg};
 use activsync::strava_client::StravaClient;
 use activsync::{AppState, build_app, schedule};
 use axum::Router;
@@ -78,20 +79,28 @@ impl Clients for Fake {
 struct Harness {
     db: Db,
     app: Router,
+    clients: Arc<Fake>,
+    hevy_http: Http,
     hevy_calls: Calls,
     garmin_calls: Calls,
 }
 
 /// Hevy retries 5xx with real back-off, so outages here answer 400.
 /// Real-account mode with Hevy answering `hevy`, and a Garmin holding the
-/// strength activity 101 recorded alongside the workout `w1`.
+/// strength activity 101 recorded alongside the workout `w1`. The stored
+/// settings merge a match without asking.
 fn harness(onboarded: bool, hevy: Route) -> Harness {
     let db = Db::open_in_memory().unwrap();
     {
         let conn = db.lock();
         db::set_config_value(&conn, "initial_sync_done", &json!(onboarded)).unwrap();
         db::set_config_value(&conn, "garmin_credentials_verified", &json!(true)).unwrap();
-        db::set_config_value(&conn, "settings", &json!({"hevy_watch_strategy": "merge"})).unwrap();
+        db::set_config_value(
+            &conn,
+            "settings",
+            &json!({"hevy_match_mode": "automatic", "hevy_watch_strategy": "merge"}),
+        )
+        .unwrap();
         conn.execute(
             "INSERT INTO activities (garmin_activity_id, activity_type, title, start_time, content_hash, publish_status, first_seen_at, garmin_data)
              VALUES (101, 'strength_training', 'Strength', '2026-11-10 08:00:00', 'h', 'held', '2026-11-10T09:00:00+00:00', '{\"duration\": 3600.0}')",
@@ -122,11 +131,13 @@ fn harness(onboarded: bool, hevy: Route) -> Harness {
         0.0,
         AuthConfig::sign_in_off(),
     )
-    .with_clients(clients)
-    .with_hevy_http(hevy_http);
+    .with_clients(clients.clone())
+    .with_hevy_http(hevy_http.clone());
     Harness {
         db,
         app: build_app(state, None),
+        clients,
+        hevy_http,
         hevy_calls,
         garmin_calls,
     }
@@ -219,6 +230,39 @@ impl Harness {
 
     fn connect_key(&self) {
         db::set_config_value(&self.db.lock(), "hevy_api_key", &json!("key")).unwrap();
+    }
+
+    fn forget_settings(&self) {
+        self.db
+            .lock()
+            .execute("DELETE FROM app_config WHERE key = 'settings'", [])
+            .unwrap();
+    }
+
+    /// One tick of the production Hevy poll.
+    async fn poll_hevy(&self) {
+        let garmin = self.clients.garmin().await.unwrap();
+        let leg = RealHevyLeg {
+            http: self.hevy_http.clone(),
+        };
+        let now = Utc.with_ymd_and_hms(2026, 11, 10, 12, 0, 0).unwrap();
+        leg.run(&self.db, &garmin, None, now).await.unwrap();
+    }
+
+    fn workout(&self, hevy_id: &str) -> hevy_db::Workout {
+        hevy_db::get_workout(&self.db.lock(), hevy_id)
+            .unwrap()
+            .unwrap()
+    }
+
+    fn garmin_writes(&self) -> Vec<String> {
+        self.garmin_calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|c| !c.starts_with("GET "))
+            .cloned()
+            .collect()
     }
 
     async fn wait_for_status(&self, hevy_id: &str, status: &str) {
@@ -450,6 +494,88 @@ async fn an_imported_workout_with_its_watch_twin_is_merged_straight_away() {
             .any(|c| c.starts_with("PUT /activity-service/activity/101/exerciseSets")),
         "{calls:?}"
     );
+}
+
+/// A Hevy account whose event feed reports `w1`, the twin of activity 101.
+fn new_workout_route() -> Route {
+    let w1 = workout("w1", "2026-11-10T08:00:00Z", bench());
+    Box::new(move |key, _| match key {
+        k if k.ends_with("/user/info") => (200, json!({"data": {"name": "lifter"}})),
+        k if k.ends_with("/exercise_templates") => {
+            (200, json!({"page_count": 1, "exercise_templates": []}))
+        }
+        k if k.ends_with("/workouts/events") => (
+            200,
+            json!({"page_count": 1, "events": [{"type": "updated", "workout": w1}]}),
+        ),
+        _ => (404, json!({})),
+    })
+}
+
+#[tokio::test]
+async fn a_match_on_a_fresh_install_waits_for_review() {
+    let h = harness(false, new_workout_route());
+    h.forget_settings();
+    let (status, body) = call(&h.app, "/api/v1/setup/hevy", json!({"apiKey": "key"})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    h.poll_hevy().await;
+
+    let w1 = h.workout("w1");
+    assert_eq!(
+        (w1.status.as_str(), w1.source_garmin_activity_id),
+        ("awaiting_match", Some(101))
+    );
+    assert_eq!(h.garmin_writes(), Vec::<String>::new());
+    assert_eq!(
+        h.config("settings").unwrap()["hevy_match_mode"],
+        json!("review")
+    );
+}
+
+#[tokio::test]
+async fn a_stored_automatic_still_applies_a_match_without_asking() {
+    let h = harness(true, new_workout_route());
+    h.connect_key();
+    db::set_config_value(
+        &h.db.lock(),
+        "hevy_events_cursor",
+        &json!("2026-11-10T00:00:00+00:00"),
+    )
+    .unwrap();
+    assert_eq!(
+        h.config("settings").unwrap()["hevy_match_mode"],
+        json!("automatic")
+    );
+
+    h.poll_hevy().await;
+
+    assert_eq!(h.workout("w1").status, "merged");
+    let writes = h.garmin_writes();
+    assert!(
+        writes
+            .iter()
+            .any(|c| c.starts_with("PUT /activity-service/activity/101/exerciseSets")),
+        "{writes:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_match_imported_on_a_fresh_install_waits_for_review() {
+    let w1 = workout("w1", "2026-11-10T08:00:00Z", bench());
+    let h = harness(true, history_route(vec![w1], 200));
+    h.connect_key();
+    h.forget_settings();
+    let (status, body) = call(
+        &h.app,
+        "/api/v1/settings/hevy/backfill/run",
+        json!({"since": "2026-11-01"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["items"][0]["action"], "awaiting_match", "{body}");
+    h.wait_for_status("w1", "awaiting_match").await;
+    assert_eq!(h.garmin_writes(), Vec::<String>::new());
 }
 
 #[tokio::test]

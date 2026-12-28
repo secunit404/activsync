@@ -93,7 +93,7 @@ fn fake_strava(
 }
 
 fn config(db: &Db) -> activsync::config::Config {
-    activsync::config::load_config(&db.lock(), false).unwrap()
+    activsync::config::load_config(&db.lock()).unwrap()
 }
 
 fn settings(db: &Db, values: Value) {

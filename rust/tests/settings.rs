@@ -725,9 +725,29 @@ async fn dev_onboarding_flag_reopens_the_wizard() {
 fn default_undo_delay_is_five_seconds() {
     let db = Db::open_in_memory().unwrap();
     assert_eq!(
-        activsync::config::load_config(&db.lock(), false)
+        activsync::config::load_config(&db.lock())
             .unwrap()
             .int("undo_delay_seconds"),
         5
     );
+}
+
+#[tokio::test]
+async fn a_new_install_with_real_accounts_shows_matches_under_review() {
+    let state = AppState::new(
+        Db::open_in_memory().unwrap(),
+        false,
+        schedule::system_clock(),
+        0.0,
+        AuthConfig::sign_in_off(),
+    );
+    let settings = ok(
+        &build_app(state, None),
+        Method::GET,
+        "/api/v1/settings",
+        None,
+    )
+    .await;
+    assert_eq!(settings["development"], false);
+    assert_eq!(settings["hevy"]["matchMode"], "review");
 }
