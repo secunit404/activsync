@@ -28,7 +28,7 @@ enum GarminOutcome {
 async fn finalize_garmin_connect(state: &AppState) -> Result<(), ApiError> {
     let now = Utc::now();
     let Some(clients) = state.clients.clone() else {
-        onboarding::finalize_garmin_connect(&state.db.lock(), state.development, now)?;
+        onboarding::finalize_garmin_connect(&state.db.lock(), now)?;
         return Ok(());
     };
     let first_run = {
@@ -152,7 +152,7 @@ pub async fn setup_garmin(
         let conn = state.db.lock();
         require_not_onboarded(&conn)?;
         let fields = garmin_login_fields(&conn, &payload.email, &payload.password)?;
-        config::edit(&conn, state.development, |cfg| {
+        config::edit(&conn, |cfg| {
             cfg.set("lookback_days", json!(payload.lookback_days));
             if timefmt::is_valid_timezone(&payload.detected_timezone) {
                 cfg.set("display_timezone", json!(payload.detected_timezone));
@@ -227,7 +227,7 @@ pub async fn complete_mfa(
             .map_err(|err| err.to_string()),
         None => mock::complete_garmin_login(&payload.code),
     };
-    completed.map_err(|err| ApiError::new(StatusCode::UNAUTHORIZED, err))?;
+    completed.map_err(bad_request)?;
     state.set_pending_mfa(None);
     save_credentials(&state, &pending.credentials)?;
     finalize_garmin_connect(&state).await?;

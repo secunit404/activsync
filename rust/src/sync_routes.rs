@@ -38,7 +38,7 @@ pub(crate) async fn fetch_categories(
         .fetch_activity_types()
         .await
         .map_err(|err| err.to_string())?;
-    onboarding::save_garmin_categories(&state.db.lock(), state.development, types, hold_all, now)
+    onboarding::save_garmin_categories(&state.db.lock(), types, hold_all, now)
         .map_err(|err| err.to_string())
 }
 
@@ -57,8 +57,7 @@ async fn first_sync(
     if !has_activity_types(state)? {
         fetch_categories(state, &garmin, true, now).await?;
     }
-    let cfg =
-        config::load_config(&state.db.lock(), state.development).map_err(|e| e.to_string())?;
+    let cfg = config::load_config(&state.db.lock()).map_err(|e| e.to_string())?;
     sync::sync_garmin(&state.db, &garmin, &cfg, now, None, None)
         .await
         .map_err(|e| e.to_string())?;
@@ -70,11 +69,10 @@ async fn first_sync(
 
 fn mock_first_sync(state: &AppState, now: DateTime<Utc>) -> Result<(), String> {
     if !has_activity_types(state)? {
-        onboarding::store_garmin_categories(&state.db.lock(), state.development, true, now)
+        onboarding::store_garmin_categories(&state.db.lock(), true, now)
             .map_err(|e| e.to_string())?;
     }
-    let cfg =
-        config::load_config(&state.db.lock(), state.development).map_err(|e| e.to_string())?;
+    let cfg = config::load_config(&state.db.lock()).map_err(|e| e.to_string())?;
     mock::sync_garmin(&state.db, &cfg, now, None, None).map_err(|e| e.to_string())?;
     mock::check_strava_status(&state.db, &cfg, now, None).map_err(|e| e.to_string())?;
     Ok(())
@@ -123,9 +121,7 @@ pub async fn refresh_activity_types(State(state): State<AppState>) -> ApiResult<
                 .await
                 .map_err(|err| server_error("Garmin activity types", err))?;
         }
-        None => {
-            onboarding::store_garmin_categories(&state.db.lock(), state.development, false, now)?
-        }
+        None => onboarding::store_garmin_categories(&state.db.lock(), false, now)?,
     }
     state.events.publish("refresh");
     action(
@@ -142,7 +138,7 @@ async fn sync_garmin_now(
     strava_connected: bool,
     now: DateTime<Utc>,
 ) -> Result<(), ApiError> {
-    let cfg = config::load_config(&state.db.lock(), state.development)?;
+    let cfg = config::load_config(&state.db.lock())?;
     let garmin = open_garmin(clients)
         .await
         .map_err(|err| server_error("Garmin sync", err))?;
@@ -162,7 +158,7 @@ fn sync_garmin_mock(
     strava_connected: bool,
     now: DateTime<Utc>,
 ) -> Result<(), ApiError> {
-    let cfg = config::load_config(&state.db.lock(), state.development)?;
+    let cfg = config::load_config(&state.db.lock())?;
     mock::sync_garmin(&state.db, &cfg, now, None, None)
         .map_err(|err| server_error("Garmin sync", err))?;
     if strava_connected {
@@ -177,7 +173,7 @@ async fn sync_strava_now(
     clients: &dyn Clients,
     now: DateTime<Utc>,
 ) -> Result<(), ApiError> {
-    let cfg = config::load_config(&state.db.lock(), state.development)?;
+    let cfg = config::load_config(&state.db.lock())?;
     match sync::check_strava_status(&state.db, &clients.strava(), &cfg, now, None).await {
         Ok(_) => Ok(()),
         Err(SyncError::Strava(StravaError::Auth(message))) => Err(ApiError::conflict(message)),
@@ -216,7 +212,7 @@ pub async fn manual_sync(
             match state.clients.clone() {
                 Some(clients) => sync_strava_now(&state, clients.as_ref(), now).await?,
                 None => {
-                    let cfg = config::load_config(&state.db.lock(), state.development)?;
+                    let cfg = config::load_config(&state.db.lock())?;
                     mock::check_strava_status(&state.db, &cfg, now, None)
                         .map_err(|err| server_error("Strava status check", err))?;
                 }
@@ -238,8 +234,7 @@ pub(crate) async fn run_catch_up(
 ) -> Result<(), ApiError> {
     let now = Utc::now();
     let caught_up = async {
-        let cfg =
-            config::load_config(&state.db.lock(), state.development).map_err(|e| e.to_string())?;
+        let cfg = config::load_config(&state.db.lock()).map_err(|e| e.to_string())?;
         let Some(clients) = state.clients.clone() else {
             return mock::catch_up_sync(&state.db, &cfg, now, last_sync_ok_at)
                 .map_err(|e| e.to_string());

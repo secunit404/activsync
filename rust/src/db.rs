@@ -561,32 +561,76 @@ pub fn hevy_badges(conn: &Connection) -> DbResult<HashMap<i64, String>> {
 const BLOCKING_STATUSES: &str =
     "'needs_mapping', 'waiting_watch', 'awaiting_match', 'syncing', 'failed', 'needs_review'";
 
-/// The Hevy workout that currently owns an activity, as (hevy_id, status).
+/// A Hevy workout that owns an activity until its own work is finished.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BlockingWorkout {
+    pub hevy_id: String,
+    pub status: String,
+    /// How to apply it is decided, but not carried out yet.
+    pub match_chosen: bool,
+}
+
+/// Every (activity, blocking workout) pair `filter` keeps, the one that
+/// speaks for the activity first.
+fn blocking_workouts_sql(filter: &str) -> String {
+    format!(
+        "WITH link AS (
+             SELECT hevy_id, source_garmin_activity_id AS activity_id FROM hevy_workouts
+             WHERE status IN ({BLOCKING_STATUSES})
+             UNION ALL
+             SELECT hevy_id, garmin_activity_id FROM hevy_workouts
+             WHERE status IN ({BLOCKING_STATUSES})
+             UNION ALL
+             SELECT hevy_id, source_activity_id FROM hevy_operations
+             WHERE phase NOT IN ('done', 'failed')
+             UNION ALL
+             SELECT hevy_id, target_activity_id FROM hevy_operations
+             WHERE phase NOT IN ('done', 'failed')
+         )
+         SELECT link.activity_id, workout.hevy_id, workout.status, EXISTS (
+             SELECT 1 FROM hevy_match_schedule AS choice
+             WHERE choice.hevy_id = workout.hevy_id AND choice.state IN ('waiting', 'applying')
+         )
+         FROM link JOIN hevy_workouts AS workout ON workout.hevy_id = link.hevy_id
+         WHERE {filter}
+         ORDER BY CASE WHEN workout.status IN ({BLOCKING_STATUSES}) THEN 0 ELSE 1 END,
+                  workout.created_at"
+    )
+}
+
+fn blocking_workout_from(row: &Row<'_>) -> DbResult<(i64, BlockingWorkout)> {
+    Ok((
+        row.get(0)?,
+        BlockingWorkout {
+            hevy_id: row.get(1)?,
+            status: row.get(2)?,
+            match_chosen: row.get(3)?,
+        },
+    ))
+}
+
 pub fn blocking_workout_for_activity(
     conn: &Connection,
     garmin_activity_id: i64,
-) -> DbResult<Option<(String, String)>> {
+) -> DbResult<Option<BlockingWorkout>> {
     conn.query_row(
-        &format!(
-            "SELECT workout.hevy_id, workout.status
-             FROM hevy_workouts AS workout
-             WHERE (
-                 workout.status IN ({BLOCKING_STATUSES})
-                 AND (workout.source_garmin_activity_id = ?1 OR workout.garmin_activity_id = ?1)
-             ) OR EXISTS (
-                 SELECT 1 FROM hevy_operations AS operation
-                 WHERE operation.hevy_id = workout.hevy_id
-                   AND operation.phase NOT IN ('done', 'failed')
-                   AND (operation.source_activity_id = ?1 OR operation.target_activity_id = ?1)
-             )
-             ORDER BY CASE WHEN workout.status IN ({BLOCKING_STATUSES}) THEN 0 ELSE 1 END,
-                      workout.created_at
-             LIMIT 1"
-        ),
+        &format!("{} LIMIT 1", blocking_workouts_sql("link.activity_id = ?1")),
         [garmin_activity_id],
-        |row| Ok((row.get(0)?, row.get(1)?)),
+        |row| blocking_workout_from(row).map(|(_, workout)| workout),
     )
     .optional()
+}
+
+/// `blocking_workout_for_activity` for every activity at once.
+pub fn blocking_workouts(conn: &Connection) -> DbResult<HashMap<i64, BlockingWorkout>> {
+    let mut stmt = conn.prepare(&blocking_workouts_sql("link.activity_id IS NOT NULL"))?;
+    let rows = stmt.query_map([], blocking_workout_from)?;
+    let mut workouts = HashMap::new();
+    for row in rows {
+        let (activity_id, workout) = row?;
+        workouts.entry(activity_id).or_insert(workout);
+    }
+    Ok(workouts)
 }
 
 pub fn list_activities_with_status(conn: &Connection, status: &str) -> DbResult<Vec<ActivityRow>> {
@@ -674,6 +718,16 @@ pub fn has_linked_workout(conn: &Connection, garmin_activity_id: i64) -> DbResul
         [garmin_activity_id],
         |row| row.get(0),
     )
+}
+
+/// `has_linked_workout` for every activity at once.
+pub fn linked_activity_ids(conn: &Connection) -> DbResult<HashSet<i64>> {
+    let mut stmt = conn.prepare(
+        "SELECT source_garmin_activity_id FROM hevy_workouts WHERE source_garmin_activity_id IS NOT NULL
+         UNION SELECT garmin_activity_id FROM hevy_workouts WHERE garmin_activity_id IS NOT NULL",
+    )?;
+    let ids = stmt.query_map([], |row| row.get(0))?;
+    ids.collect()
 }
 
 /// The Hevy workout whose content now lives on the activity, as

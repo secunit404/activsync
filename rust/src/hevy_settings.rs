@@ -92,7 +92,7 @@ fn setting<T: DeserializeOwned + Default>(settings: &Map<String, Value>, key: &s
 pub fn hevy_settings_state(conn: &Connection, cfg: &Config) -> DbResult<HevySettingsState> {
     let settings = object(db::get_config_value(conn, "settings")?);
     let api_key_saved = db::truthy(db::get_config_value(conn, "hevy_api_key")?.as_ref());
-    let (connected, status) = view::hevy_connection(conn)?;
+    let (connected, status) = view::hevy_connection(conn, cfg)?;
 
     let cache = object(db::get_config_value(conn, hevy_profile::CACHE_KEY)?);
     let cached = |key: &str| cache.get(key).filter(|v| !v.is_null());

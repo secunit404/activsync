@@ -15,6 +15,7 @@ use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
 
 use crate::db::{self, ActivityRow};
+use crate::hevy_wait::HevyWait;
 use crate::schedule;
 use crate::sync::{self, Services, SyncResult};
 use crate::update_check::REPO_URL;
@@ -25,6 +26,8 @@ const PUBLISH_STATUSES: [&str; 5] = ["pending", "held", "published", "missing", 
 const REVIEW_STATUSES: [&str; 2] = ["held", "missing"];
 const PAGE_SIZES: [i64; 4] = [10, 20, 50, 100];
 
+/// Outside `/api/v1/auth/` the web app reads a 401 as an ended session and
+/// leaves for `/login`, so a credential Garmin, Hevy or Strava refused is a 400.
 pub struct ApiError {
     status: StatusCode,
     detail: String,
@@ -148,8 +151,8 @@ pub async fn app_state(State(state): State<AppState>) -> ApiResult<AppStateRespo
     let conn = state.db.lock();
     let connections = view::connection_status(&conn, Utc::now())?;
     let step = onboarding::setup_step(&conn, &connections, state.auth.disabled)?;
-    let (hevy_connected, hevy_status) = view::hevy_connection(&conn)?;
-    let cfg = config::load_config(&conn, state.development)?;
+    let cfg = config::load_config(&conn)?;
+    let (hevy_connected, hevy_status) = view::hevy_connection(&conn, &cfg)?;
     let catch_up_report = db::get_config_value(&conn, "catch_up_report")?.filter(|v| !v.is_null());
     let display = version::display_version();
     Ok(Json(AppStateResponse {
@@ -211,6 +214,7 @@ pub struct Activity {
     garmin_url: String,
     strava_url: Option<String>,
     hevy_badge: Option<String>,
+    hevy_wait: Option<HevyWait>,
     detail: ActivityDetail,
     publish_scheduled_at: Option<String>,
     publish_phase: Option<String>,
@@ -346,7 +350,7 @@ pub async fn activities_page(
     }
 
     let conn = state.db.lock();
-    let tz_name = config::load_config(&conn, state.development)?.display_timezone();
+    let tz_name = config::load_config(&conn)?.display_timezone();
     let tz = timefmt::parse_tz(&tz_name);
     let all = view::activities_view(&conn, sort == "oldest", &tz_name)?;
     let (week_start, week_end) = timefmt::current_week(Utc::now(), tz);
@@ -403,6 +407,7 @@ pub async fn activities_page(
                 start_clock_display: a.start_clock_display,
                 garmin_url: a.garmin_url,
                 hevy_badge: a.hevy_badge,
+                hevy_wait: a.hevy_wait,
                 detail: a.detail,
             }
         })
@@ -623,7 +628,7 @@ pub async fn restore_activity(
     match payload {
         Some(p) => db::set_publish_status(&conn, id, &p.status, p.hold_reason())?,
         None => {
-            let held = config::load_config(&conn, state.development)?.held_activity_types();
+            let held = config::load_config(&conn)?.held_activity_types();
             if held.contains(&activity.activity_type) {
                 db::set_publish_status(&conn, id, "held", Some("category"))?;
             } else {

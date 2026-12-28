@@ -215,7 +215,6 @@ pub fn seed(conn: &mut Connection, now: DateTime<Utc>, onboarded: bool) -> DbRes
     hevy_seed::seed(&tx, now)?;
 
     let mut settings = config::defaults();
-    settings.insert("hevy_match_mode".into(), json!("review"));
     let mut held: Vec<&str> = SAMPLES
         .iter()
         .filter(|s| s.status == "held")

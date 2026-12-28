@@ -1,18 +1,19 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 
 export type HevyStepProps = {
   pending: boolean;
-  onConnect: (apiKey: string) => Promise<unknown>;
+  error?: string;
+  onConnect: (apiKey: string) => void;
   onSkip: () => Promise<unknown>;
 };
 
 /** Step 4: Hevy is optional — connect it now or skip and add it later. */
-export function HevyStep({ pending, onConnect, onSkip }: HevyStepProps) {
+export function HevyStep({ pending, error, onConnect, onSkip }: HevyStepProps) {
   const [apiKey, setApiKey] = useState("");
   return (
     <div className="flex flex-1 flex-col gap-6 md:gap-7">
@@ -25,14 +26,16 @@ export function HevyStep({ pending, onConnect, onSkip }: HevyStepProps) {
         </h2>
         <p className="max-w-[52ch] text-sm leading-relaxed text-muted-foreground">
           Send your Hevy strength workouts to Garmin Connect and on to
-          Strava. The Hevy API requires a Hevy Pro subscription.
+          Strava. A workout that matches a Garmin activity waits for you to
+          choose how to combine them. The Hevy API requires a Hevy Pro
+          subscription.
         </p>
       </div>
       <form
         className="grid max-w-[440px] gap-5"
         onSubmit={(event) => {
           event.preventDefault();
-          void onConnect(apiKey);
+          onConnect(apiKey);
         }}
       >
         <Field>
@@ -45,6 +48,7 @@ export function HevyStep({ pending, onConnect, onSkip }: HevyStepProps) {
             onChange={(event) => setApiKey(event.target.value)}
             required
           />
+          <FieldError>{error}</FieldError>
         </Field>
         <div className="flex flex-col gap-2.5 sm:flex-row">
           <Button type="submit" className="h-12 sm:w-fit" disabled={pending}>

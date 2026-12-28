@@ -7,6 +7,7 @@ import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { type PublishPhase } from "@/hooks/use-publish-queue";
 import { activityDetailMetrics, isPublishableStatus } from "@/lib/activity-metrics";
+import { hevyPublishBlock } from "@/lib/activity-status";
 import type { Activity } from "@/lib/api";
 
 /**
@@ -75,8 +76,6 @@ export type ActivityDetailViewFooterProps = {
   busy: boolean;
   /** Set while this activity's publish waits out its undo window or is in flight. */
   publishPhase?: PublishPhase;
-  /** The undo window the server applied; unknown for a publish another device started. */
-  undoWindowMs?: number;
   isPublishing: boolean;
   isExcluding: boolean;
   isRestoring: boolean;
@@ -104,7 +103,6 @@ export function ActivityDetailViewFooter({
   connectionsBroken,
   busy,
   publishPhase,
-  undoWindowMs,
   isPublishing,
   isExcluding,
   isRestoring,
@@ -117,7 +115,9 @@ export function ActivityDetailViewFooter({
   const excluded = activity.publishStatus === "excluded";
   const publishable = isPublishableStatus(activity.publishStatus);
   const blockedNoteId = useId();
-  const showBlockedNote = publishable && connectionsBroken && publishPhase !== "waiting";
+  const hevyBlock = hevyPublishBlock(activity);
+  const publishBlocked = connectionsBroken || hevyBlock !== null;
+  const showBlockedNote = publishable && publishBlocked && publishPhase !== "waiting";
 
   const editButton = (className: string) => (
     <Button variant="outline" className={className} disabled={busy} onClick={onEdit}>
@@ -173,9 +173,9 @@ export function ActivityDetailViewFooter({
     if (!publishable) {
       return null;
     }
-    // Same element, relabelled: focus stays on it, so a keyboard user who
-    // just pressed Publish can press again to undo inside the dialog's focus
-    // trap, where the toast's own Undo is out of reach.
+    // Publish closes this view, so this shows for an activity opened while it
+    // is still waiting: after a reload, or from another device, there is no
+    // toast to undo from, and the dialog's focus trap keeps one out of reach.
     if (publishPhase === "waiting") {
       return (
         <Button variant="outline" className={className} onClick={onUndoPublish}>
@@ -187,7 +187,7 @@ export function ActivityDetailViewFooter({
     return (
       <Button
         className={className}
-        disabled={busy || connectionsBroken}
+        disabled={busy || publishBlocked}
         aria-busy={isPublishing}
         aria-describedby={showBlockedNote ? blockedNoteId : undefined}
         onClick={onPublish}
@@ -209,11 +209,7 @@ export function ActivityDetailViewFooter({
   return (
     <>
       <span role="status" className="sr-only">
-        {publishPhase === "waiting"
-          ? undoWindowMs === undefined
-            ? "Publishing to Strava shortly. Undo publish to cancel."
-            : `Publishing to Strava in ${undoWindowMs / 1000} seconds. Undo publish to cancel.`
-          : ""}
+        {publishPhase === "waiting" ? "Publishing to Strava shortly. Undo publish to cancel." : ""}
       </span>
       <div className="flex flex-col gap-2.5 md:hidden">
         {publishButton("w-full")}
@@ -230,7 +226,13 @@ export function ActivityDetailViewFooter({
         </div>
       </div>
       {showBlockedNote ? (
-        <PublishBlockedNote id={blockedNoteId} className="mt-2.5 md:text-right" />
+        <PublishBlockedNote
+          id={blockedNoteId}
+          // The status line already gives the Hevy reason, so an outage on top
+          // of it gets this line.
+          hevyBlock={connectionsBroken ? undefined : (hevyBlock ?? undefined)}
+          className="mt-2.5 md:text-right"
+        />
       ) : null}
     </>
   );

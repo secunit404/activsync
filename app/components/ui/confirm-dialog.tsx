@@ -21,6 +21,8 @@ export type ConfirmDialogProps = {
   cancelLabel?: string;
   pending: boolean;
   onConfirm: () => void;
+  /** See `ResponsiveOverlay`. */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 /**
@@ -46,6 +48,7 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   pending,
   onConfirm,
+  onCloseAutoFocus,
 }: ConfirmDialogProps) {
   const footerRef = useRef<HTMLDivElement>(null);
 
@@ -57,6 +60,7 @@ export function ConfirmDialog({
       description={description}
       mobile="sheet"
       role="alertdialog"
+      onCloseAutoFocus={onCloseAutoFocus}
       onOpenAutoFocus={(event) => {
         // Radix's default is to focus the first focusable element — here
         // that would be the destructive button. Focus the safe action

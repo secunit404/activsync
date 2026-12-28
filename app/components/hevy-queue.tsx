@@ -156,6 +156,7 @@ export function HevyQueue({
                 busy={action.isPending}
                 pending={action.isPending && action.variables?.hevyId === item.hevyId}
                 matchPhase={matches.queued.get(item.hevyId) ?? item.matchPhase}
+                undoInToast={matches.undoInToast(item.hevyId)}
                 onView={() => setDetailTarget(item)}
                 onAction={(nextAction) => runAction(item, nextAction)}
               />
@@ -229,6 +230,7 @@ function QueueRow({
   busy,
   pending,
   matchPhase,
+  undoInToast,
   onView,
   onAction,
 }: {
@@ -237,6 +239,8 @@ function QueueRow({
   busy: boolean;
   pending: boolean;
   matchPhase: HevyMatchPhase | null;
+  /** True while the front toast already offers Undo for this row. */
+  undoInToast: boolean;
   onView: () => void;
   onAction: (action: RowCommand) => void;
 }) {
@@ -287,7 +291,7 @@ function QueueRow({
                 ? `Matched ${item.matchedGarminTitle ?? `Garmin activity ${item.matchedGarminActivityId}`}`
                 : (item.error ?? queueStatusLabel(item)),
               item.awaitingMatch && item.matchedStravaActivityId && "Already on Strava",
-              matchPhase === "waiting" && "Applying shortly — Undo to cancel",
+              matchPhase === "waiting" && "Applying shortly",
               matchPhase === "applying" && "Updating Garmin…",
             ]}
           />
@@ -312,7 +316,7 @@ function QueueRow({
             </a>
           </Button>
         ) : null}
-        {item.awaitingMatch && matchPhase === "waiting" ? (
+        {item.awaitingMatch && matchPhase === "waiting" && !undoInToast ? (
           <ActionButton
             label="Undo"
             busyLabel="Undoing…"
@@ -320,16 +324,6 @@ function QueueRow({
             disabled={false}
             pending={false}
             onClick={() => onAction("undo")}
-          />
-        ) : null}
-        {item.awaitingMatch && matchPhase === "applying" ? (
-          <ActionButton
-            label="Updating Garmin…"
-            busyLabel="Updating Garmin…"
-            context={context}
-            disabled
-            pending
-            onClick={() => undefined}
           />
         ) : null}
         {item.awaitingMatch && matchPhase === null ? (

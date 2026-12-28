@@ -13,6 +13,7 @@ use tokio::sync::Notify;
 use crate::db::{self, ActivityRow, Db, DbResult};
 use crate::events::EventBus;
 use crate::garmin_client::GarminClient;
+use crate::hevy_wait::HevyWait;
 use crate::poller::Clients;
 use crate::strava_client::{StravaClient, StravaError};
 use crate::sync::{self, Services, SyncError};
@@ -31,7 +32,7 @@ const RESULT_RETENTION_SECONDS: f64 = 3600.0;
 const MAX_SLEEP_SECONDS: f64 = 30.0;
 
 pub fn configured_window_seconds(conn: &Connection) -> DbResult<f64> {
-    Ok(crate::config::load_config(conn, false)?.int("undo_delay_seconds") as f64)
+    Ok(crate::config::load_config(conn)?.int("undo_delay_seconds") as f64)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -362,10 +363,10 @@ impl PublishScheduler {
                 crate::log_info!("schedule", "published activity {id} to Strava");
                 (PUBLISHED, None)
             }
-            Err(SyncError::Blocked(reason)) => (
-                BLOCKED,
-                Some(format!("Activity was blocked by Hevy sync: {reason}.")),
-            ),
+            Err(SyncError::Blocked { wait, detail }) => {
+                crate::log_warn!("schedule", "publish blocked for activity {id}: {detail}");
+                (BLOCKED, Some(wait.refusal().into()))
+            }
             Err(SyncError::Strava(StravaError::Auth(message))) => (FAILED, Some(message)),
             Err(err) => {
                 crate::log_warn!(
@@ -427,13 +428,8 @@ fn mock_send(conn: &Connection, id: i64) -> DbResult<(&'static str, Option<Strin
     if let Some(state) = settled_state(db::get_activity(conn, id)?.as_ref()) {
         return Ok((state, None));
     }
-    if let Some((hevy_id, status)) = db::blocking_workout_for_activity(conn, id)? {
-        return Ok((
-            BLOCKED,
-            Some(format!(
-                "Activity was blocked by Hevy sync: hevy workout {hevy_id} is {status}."
-            )),
-        ));
+    if let Some(workout) = db::blocking_workout_for_activity(conn, id)? {
+        return Ok((BLOCKED, Some(HevyWait::of(&workout).refusal().into())));
     }
     db::set_published(conn, id, crate::mock::STRAVA_ID_BASE + id, Utc::now())?;
     Ok((PUBLISHED, None))

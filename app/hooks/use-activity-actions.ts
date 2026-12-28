@@ -63,8 +63,8 @@ export function toastActionResult(result: ActivityActionResult) {
   }
 }
 
-export function toastActionError(error: Error) {
-  toast.error(error.message, { duration: ERROR_TOAST_DURATION_MS });
+export function toastActionError(error: Error, description?: string) {
+  toast.error(error.message, { description, duration: ERROR_TOAST_DURATION_MS });
 }
 
 export async function invalidateActivityQueries(queryClient: QueryClient) {

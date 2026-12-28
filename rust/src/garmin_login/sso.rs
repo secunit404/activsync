@@ -209,6 +209,7 @@ impl SignIn {
         let jar = Jar::from_header(&pending.cookies);
         let mut failures = Vec::new();
         let mut rate_limited = 0;
+        let mut rejected = false;
         for url in &endpoints {
             let path = url.split('?').next().unwrap_or(url);
             let response = match self
@@ -247,6 +248,7 @@ impl SignIn {
             if status_type(&res) == Some("SUCCESSFUL") {
                 return self.exchange_ticket(service_ticket(&res), service).await;
             }
+            rejected |= status_type(&res).is_some();
             let status = status_type(&res)
                 .or_else(|| res.pointer("/error/status-code").and_then(Value::as_str))
                 .unwrap_or("unknown");
@@ -262,8 +264,11 @@ impl SignIn {
                 "MFA verification rate limited on all endpoints: [{listed}]"
             )));
         }
-        Err(Failure::Auth(format!(
-            "MFA verification failed: [{listed}]"
-        )))
+        let message = format!("MFA verification failed: [{listed}]");
+        Err(if rejected {
+            Failure::CodeRejected(message)
+        } else {
+            Failure::Auth(message)
+        })
     }
 }

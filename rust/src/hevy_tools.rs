@@ -409,7 +409,7 @@ async fn fetch_backfill(
     match hevy_backfill::fetch_since(&client, since, total).await {
         Ok(workouts) => Ok((workouts, total)),
         Err(HevyError::Auth) => Err(ApiError::new(
-            StatusCode::UNAUTHORIZED,
+            StatusCode::BAD_REQUEST,
             "Hevy rejected the saved API key. Reconnect Hevy in Settings.",
         )),
         Err(err) => Err(fetch_failed(&err)),
@@ -425,7 +425,7 @@ fn build_backfill(
     conn: &Connection,
     workouts: Vec<Value>,
 ) -> Result<Backfill, ApiError> {
-    let cfg = config::load_config(conn, state.development)?;
+    let cfg = config::load_config(conn)?;
     let raw = hevy_backfill::preview_items(conn, workouts, &cfg, scheduler_now(state))?;
     let template = db::get_config_value(conn, "hevy_description_template")?;
     let template = template.as_ref().and_then(Value::as_str);
@@ -445,12 +445,11 @@ fn start_workouts(state: &AppState, hevy_ids: Vec<String>) {
     if hevy_ids.is_empty() {
         return;
     }
-    let (db, events, development) = (state.db.clone(), state.events.clone(), state.development);
+    let (db, events) = (state.db.clone(), state.events.clone());
     tokio::spawn(async move {
         for hevy_id in hevy_ids {
             if let Err(err) =
-                hevy_sync::process_now(&db, &events, clients.as_ref(), &http, development, &hevy_id)
-                    .await
+                hevy_sync::process_now(&db, &events, clients.as_ref(), &http, &hevy_id).await
             {
                 crate::log_warn!(
                     "hevy_tools",

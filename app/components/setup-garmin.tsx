@@ -6,6 +6,7 @@ import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 import {
   Field,
   FieldDescription,
+  FieldError,
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field";
@@ -16,13 +17,15 @@ import type { SettingsState } from "@/lib/api";
 export type GarminStepProps = {
   state: SettingsState;
   pending: boolean;
+  connectError?: string;
+  mfaError?: string;
   onConnect: (payload: {
     email: string;
     password: string;
     lookbackDays: number;
     detectedTimezone: string;
-  }) => Promise<unknown>;
-  onMfa: (code: string) => Promise<unknown>;
+  }) => void;
+  onMfa: (code: string) => void;
   onCancelMfa: () => Promise<unknown>;
 };
 
@@ -35,6 +38,8 @@ export type GarminStepProps = {
 export function GarminStep({
   state,
   pending,
+  connectError,
+  mfaError,
   onConnect,
   onMfa,
   onCancelMfa,
@@ -79,7 +84,7 @@ export function GarminStep({
       variant="ghost"
       className={className}
       disabled={pending}
-      onClick={() => void onConnect(connectPayload())}
+      onClick={() => onConnect(connectPayload())}
     >
       Resend code
     </Button>
@@ -100,7 +105,7 @@ export function GarminStep({
       type="button"
       className={className}
       disabled={pending || code.length < 6}
-      onClick={() => void onMfa(code)}
+      onClick={() => onMfa(code)}
     >
       {pending ? <Spinner /> : null}
       {pending ? "Verifying…" : "Verify"}
@@ -126,7 +131,7 @@ export function GarminStep({
         className="grid max-w-[440px] gap-5"
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
-          void onConnect(connectPayload());
+          onConnect(connectPayload());
         }}
       >
         <FieldGroup>
@@ -187,6 +192,7 @@ export function GarminStep({
             code in the next step.
           </p>
         </div>
+        <FieldError>{connectError}</FieldError>
         <Button type="submit" className="h-12 sm:w-fit" disabled={pending}>
           {pending ? <Spinner /> : null}
           {pending ? "Connecting…" : "Connect Garmin"}
@@ -225,6 +231,7 @@ export function GarminStep({
             Garmin two-factor
           </p>
           <MfaCodeInput length={6} onComplete={setCode} disabled={pending} />
+          <FieldError>{mfaError ?? connectError}</FieldError>
         </div>
       </ResponsiveOverlay>
     </div>

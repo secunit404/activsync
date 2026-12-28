@@ -486,14 +486,13 @@ async fn hevy_context(
     db: &Db,
     garmin: &GarminClient,
     http: &Http,
-    development: bool,
     now: DateTime<Utc>,
 ) -> Result<(HevyClient, Profile, Config), String> {
     let key = db::get_config_value(&db.lock(), "hevy_api_key").map_err(|e| e.to_string())?;
     let key = key.as_ref().and_then(Value::as_str).unwrap_or_default();
     let hevy = HevyClient::new(http.clone(), key).map_err(String::from)?;
     let profile = hevy_profile::get_profile(db, garmin, now).await;
-    let cfg = config::load_config(&db.lock(), development).map_err(|e| e.to_string())?;
+    let cfg = config::load_config(&db.lock()).map_err(|e| e.to_string())?;
     Ok((hevy, profile, cfg))
 }
 
@@ -505,7 +504,6 @@ pub async fn process_now(
     events: &EventBus,
     clients: &dyn Clients,
     hevy_http: &Http,
-    development: bool,
     hevy_id: &str,
 ) -> Result<String, String> {
     let row = hevy_db::get_workout(&db.lock(), hevy_id)
@@ -515,7 +513,7 @@ pub async fn process_now(
     let garmin = poller::open_garmin(db, events, clients, now)
         .await
         .map_err(|e| e.to_string())?;
-    let (hevy, profile, cfg) = hevy_context(db, &garmin, hevy_http, development, now).await?;
+    let (hevy, profile, cfg) = hevy_context(db, &garmin, hevy_http, now).await?;
     let apply = Apply {
         db,
         garmin: &garmin,
@@ -545,7 +543,6 @@ pub async fn process_now(
 /// apply on the next poll.
 pub struct RealHevyLeg {
     pub http: Http,
-    pub development: bool,
 }
 
 impl RealHevyLeg {
@@ -556,7 +553,7 @@ impl RealHevyLeg {
         strava: Option<&StravaClient>,
         now: DateTime<Utc>,
     ) -> Result<bool, HevyLegError> {
-        let (hevy, profile, cfg) = hevy_context(db, garmin, &self.http, self.development, now)
+        let (hevy, profile, cfg) = hevy_context(db, garmin, &self.http, now)
             .await
             .map_err(HevyLegError::Failed)?;
         let apply = Apply {

@@ -14,10 +14,12 @@ import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 import { formatTypeLabel } from "@/components/type-pill";
 import { useActivityActions } from "@/hooks/use-activity-actions";
 import { usePublishQueue } from "@/hooks/use-publish-queue";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { activityExplanation } from "@/lib/activity-status";
 import { getAppState, type Activity } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 import { ERROR_TOAST_DURATION_MS } from "@/lib/toast-duration";
+import type { UnsavedForm } from "@/lib/unsaved-changes";
 import type { Route } from "./+types/activity-detail";
 import { MetaList } from "@/components/meta-list";
 import { activityReturnTarget } from "@/lib/activity-focus";
@@ -37,6 +39,10 @@ export function clientLoader({ params }: Route.ClientLoaderArgs) {
 }
 
 type ActionType = "exclude" | "restore" | "edit";
+
+const staysInEdit: UnsavedForm["staysOpen"] = ({ currentLocation, nextLocation }) =>
+  nextLocation.pathname === currentLocation.pathname &&
+  new URLSearchParams(nextLocation.search).get("edit") === "1";
 
 /**
  * Activity detail — view (`2a`) and edit (`2b`), one `ResponsiveOverlay`
@@ -93,6 +99,15 @@ export default function ActivityDetail() {
     setTitle(activity.title);
     setDescription(activity.description);
   }
+  const dirty =
+    editing &&
+    activity !== undefined &&
+    (title !== activity.title || description !== activity.description);
+  const { closeForm, leaveWaiting } = useUnsavedChanges({
+    dirty,
+    saving: actions.isPending && actions.variables.type === "edit",
+    staysOpen: staysInEdit,
+  });
 
   // The list as it stood while this activity was still in it, so closing
   // after a Publish or Exclude that dropped it from the filter can land on
@@ -115,11 +130,12 @@ export default function ActivityDetail() {
   // The list's filter, sort and page ride along in the search, so closing
   // returns to exactly the list the owner opened this from.
   const close = () => navigate({ pathname: "..", search: withoutEditSearch(searchParams) });
+  // An open edit form stays: a refresh must not take away what is being typed.
   useEffect(() => {
-    if (leftList) {
+    if (leftList && !editing) {
       navigate({ pathname: "..", search: withoutEditSearch(searchParams) }, { replace: true });
     }
-  }, [leftList, navigate, searchParams]);
+  }, [leftList, editing, navigate, searchParams]);
   const handleOpenChange = (open: boolean) => {
     if (!open) {
       close();
@@ -161,9 +177,13 @@ export default function ActivityDetail() {
     next.set("edit", "1");
     setSearchParams(next);
   };
-  const exitEdit = () => setSearchParams(withoutEdit(), { replace: true });
+  const exitEdit = () =>
+    closeForm(() => setSearchParams(withoutEdit(), { replace: true }));
 
-  const handlePublish = () => publishQueue.publishOne(activity.garminActivityId);
+  const handlePublish = () => {
+    publishQueue.publishOne(activity);
+    close();
+  };
   const handleUndoPublish = () => publishQueue.undo(activity.garminActivityId);
   const handleExclude = () => {
     actions.mutate({ type: "exclude", activity });
@@ -193,7 +213,6 @@ export default function ActivityDetail() {
     );
   };
 
-  const dirty = title !== activity.title || description !== activity.description;
   const publishPhase =
     publishQueue.queued.get(activity.garminActivityId) ?? activity.publishPhase ?? undefined;
   const busy = actions.isPending || publishPhase !== undefined;
@@ -223,6 +242,7 @@ export default function ActivityDetail() {
       open
       onOpenChange={handleOpenChange}
       onCloseAutoFocus={returnFocus}
+      closeRefused={leaveWaiting}
       title={activity.title}
       description={eyebrow}
       mobile="sheet"
@@ -240,7 +260,6 @@ export default function ActivityDetail() {
             connectionsBroken={connectionsBroken}
             busy={busy}
             publishPhase={publishPhase}
-            undoWindowMs={publishQueue.undoWindows.get(activity.garminActivityId)}
             isPublishing={publishPhase === "sending"}
             isExcluding={isPending("exclude")}
             isRestoring={isPending("restore")}

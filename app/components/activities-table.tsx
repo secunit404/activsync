@@ -32,6 +32,8 @@ export function ActivitiesTable({
   onToggle,
   onToggleAll,
 }: ActivitiesTableProps) {
+  const longestType = Math.max(0, ...activities.map((activity) => activity.activityType.length));
+
   return (
     <div
       data-testid="activities-table"
@@ -53,7 +55,15 @@ export function ActivitiesTable({
             <th scope="col" className="px-2 py-3 font-medium">
               ACTIVITY
             </th>
-            <th scope="col" className="px-2 py-3 font-medium">
+            {/* The one column that gives way when the table is tight: a set
+                width is filled before the other columns grow, but is not a
+                minimum. It is the longest label (monospaced, so counted in
+                `ch`) up to TypePill's own maximum, plus the cell padding. */}
+            <th
+              scope="col"
+              className="px-2 py-3 font-medium"
+              style={{ width: `calc(min(${longestType}ch, 10rem) + 1rem)` }}
+            >
               TYPE
             </th>
             <th scope="col" className="px-2 py-3 font-medium">
@@ -122,10 +132,18 @@ function ActivityRow({
           onCheckedChange={() => onToggle(activity.garminActivityId)}
         />
       </td>
-      <td className="min-w-0 px-2 py-3">
-        <div className="flex min-w-0 flex-col gap-0.5">
+      {/* A table column is never narrower than its content's minimum, which for
+          an unwrapped title is all of it. The zero-minimum grid track removes
+          that, so a long title truncates; the invisible copy restores up to
+          154px of it, so a short one stays whole when space is tight. */}
+      <td
+        data-title={activity.title}
+        className="px-2 py-3 after:invisible after:block after:h-0 after:max-w-[154px] after:overflow-hidden after:font-semibold after:whitespace-nowrap after:content-[attr(data-title)]"
+      >
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
           <Link
             to={href}
+            title={activity.title}
             data-activity-link={activity.garminActivityId}
             className="truncate font-semibold hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             onClick={(event) => event.stopPropagation()}
@@ -142,7 +160,9 @@ function ActivityRow({
         </div>
       </td>
       <td className="px-2 py-3">
-        <TypePill type={activity.activityType} />
+        <div className="grid grid-cols-[minmax(0,1fr)]">
+          <TypePill type={activity.activityType} />
+        </div>
       </td>
       <td className="px-2 py-3 font-mono text-[13px] whitespace-nowrap">{activity.detail.duration || "—"}</td>
       <td className="px-2 py-3 font-mono text-[13px] whitespace-nowrap">{activity.detail.distance || "—"}</td>
