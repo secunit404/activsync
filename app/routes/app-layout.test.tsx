@@ -7,6 +7,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import type { AppState } from "@/lib/api";
 import type { AuthStatus } from "@/lib/auth-api";
 import { queryKeys } from "@/lib/query-keys";
+import { dropForm, holdForm } from "@/lib/unsaved-changes";
 import AppLayout from "./app-layout";
 
 const { getAuthStatus, getAppState } = vi.hoisted(() => ({
@@ -77,6 +78,24 @@ test("an unclaimed install goes to the claim step", async () => {
 
   expect(await screen.findByText("setup page")).toBeVisible();
   expect(getAppState).not.toHaveBeenCalled();
+});
+
+test("unsaved changes hold a tab change, but not the way to login once the session ends", async () => {
+  getAuthStatus.mockResolvedValue(status());
+  const { router, client } = renderAt("/hevy");
+  await screen.findByText("hevy page");
+  act(() => holdForm("form", { saving: false, staysOpen: () => false }));
+
+  await userEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+  expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+  expect(router.state.location.pathname).toBe("/hevy");
+
+  act(() => {
+    client.setQueryData(queryKeys.authStatus, status({ authenticated: false, method: null }));
+  });
+  expect(await screen.findByText("login page")).toBeInTheDocument();
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  act(() => dropForm("form"));
 });
 
 test("a signed-in owner sees the page and a sign-out button", async () => {

@@ -9,6 +9,7 @@ import { AuthDisabledBanner } from "@/components/auth-disabled-banner";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { SignOutButton } from "@/components/sign-out-button";
 import { Spinner } from "@/components/ui/spinner";
+import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog";
 import { useAuthStatus } from "@/hooks/use-auth-status";
 import { usePrefetchTabs } from "@/hooks/use-prefetch-tabs";
 import { getAppState, loginPath } from "@/lib/api";
@@ -99,6 +100,7 @@ function SignedInLayout({ status }: { status: AuthStatus }) {
         <Outlet context={setTabBarHidden} />
       </main>
       <AppTabBar hidden={tabBarHidden} reviewCount={data?.reviewCount} />
+      <UnsavedChangesDialog />
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { useAuthStatus } from "@/hooks/use-auth-status";
-import { loginPath } from "@/lib/api";
+import { leaveForLogin } from "@/lib/api";
 import { getAuthStatus } from "@/lib/auth-api";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -48,8 +48,7 @@ export function useLiveRefresh() {
         );
       if (stopped) return;
       if (!stillSignedIn) {
-        const { pathname, search } = window.location;
-        window.location.assign(loginPath(`${pathname}${search}`));
+        leaveForLogin();
         return;
       }
       const delay = Math.min(1000 * 2 ** attempt, MAX_RETRY_DELAY_MS);

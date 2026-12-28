@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { logout, type AuthMethod } from "@/lib/auth-api";
+import { askBeforeLosingChanges, leavePageWithoutAsking } from "@/lib/unsaved-changes";
 
 /**
  * Hidden for proxy sign-ins (the proxy owns that session, so signing out
@@ -21,9 +22,10 @@ export function SignOutButton({
 }) {
   const mutation = useMutation({
     mutationFn: logout,
-    onSuccess: () => window.location.assign("/login?local=1"),
+    onSuccess: () => leavePageWithoutAsking("/login?local=1"),
     onError: (error) => toast.error(error.message),
   });
+  const signOut = () => askBeforeLosingChanges(() => mutation.mutate());
   if (method === null || method === "proxy" || method === "disabled") {
     return null;
   }
@@ -33,7 +35,7 @@ export function SignOutButton({
         type="button"
         variant="outline"
         disabled={mutation.isPending}
-        onClick={() => mutation.mutate()}
+        onClick={signOut}
       >
         <LogOut aria-hidden="true" /> Sign out
       </Button>
@@ -48,7 +50,7 @@ export function SignOutButton({
       title="Sign out"
       className="size-[42px] text-muted-foreground"
       disabled={mutation.isPending}
-      onClick={() => mutation.mutate()}
+      onClick={signOut}
     >
       <LogOut className="size-[19px]" aria-hidden="true" />
     </Button>

@@ -41,10 +41,15 @@ export type ResponsiveOverlayProps = {
    * By default focus returns to whatever held it when the overlay opened.
    * Radix only returns it to a `Dialog.Trigger`, and these overlays are
    * opened by links and route changes instead, so without this it dropped
-   * to `<body>`. Pass this to choose the target yourself; it replaces the
-   * default entirely, so call `event.preventDefault()` yourself.
+   * to `<body>`. Pass this to choose the target yourself and call
+   * `event.preventDefault()`; without that call the default still applies.
    */
   onCloseAutoFocus?: (event: Event) => void;
+  /**
+   * True once a close was asked for and refused, as with unsaved changes: a
+   * sheet that was dragged down springs back up.
+   */
+  closeRefused?: boolean;
   /**
    * `"alertdialog"` for a destructive confirmation — it interrupts to ask
    * for a decision, rather than presenting a plain content surface. Plain
@@ -110,6 +115,7 @@ export function ResponsiveOverlay({
   footer,
   onOpenAutoFocus,
   onCloseAutoFocus,
+  closeRefused = false,
   role = "dialog",
   children,
 }: ResponsiveOverlayProps) {
@@ -142,6 +148,13 @@ export function ResponsiveOverlay({
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open && dragY !== 0) {
+      setDragY(0);
+    }
+  }
+  const [wasRefused, setWasRefused] = useState(closeRefused);
+  if (closeRefused !== wasRefused) {
+    setWasRefused(closeRefused);
+    if (closeRefused && dragY !== 0) {
       setDragY(0);
     }
   }
@@ -213,16 +226,21 @@ export function ResponsiveOverlay({
             event.preventDefault();
             contentRef.current?.focus();
           }}
-          onCloseAutoFocus={
-            onCloseAutoFocus ??
-            ((event) => {
-              event.preventDefault();
-              const opener = openerRef.current;
-              if (opener instanceof HTMLElement && opener.isConnected && opener !== document.body) {
-                opener.focus();
-              }
-            })
-          }
+          onCloseAutoFocus={(event) => {
+            onCloseAutoFocus?.(event);
+            if (event.defaultPrevented) return;
+            event.preventDefault();
+            const opener = openerRef.current;
+            if (opener instanceof HTMLElement && opener.isConnected && opener !== document.body) {
+              opener.focus();
+            } else if (document.activeElement === document.body) {
+              // The opener went away with what this overlay changed. Focus
+              // still belongs inside the overlay underneath, if there is one.
+              document
+                .querySelector<HTMLElement>('[data-slot="responsive-overlay"][data-state="open"]')
+                ?.focus();
+            }
+          }}
           // A toast's own buttons (the publish Undo) sit outside the panel;
           // pressing one must not count as a click-away that closes it.
           onInteractOutside={(event) => {
