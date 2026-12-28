@@ -1,4 +1,4 @@
-import { act, render, renderHook, screen, within } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { PropsWithChildren } from "react";
@@ -147,6 +147,43 @@ test("Undo in the toast cancels the publish on the server", async () => {
   expect(result.current.queued.size).toBe(0);
 });
 
+test("Undo is there before the server answers, and is sent once it has", async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  let answer: (value: PublishScheduled) => void = () => {};
+  schedulePublishActivity.mockReturnValue(
+    new Promise<PublishScheduled>((resolve) => {
+      answer = resolve;
+    }),
+  );
+  const { result } = renderQueue();
+
+  act(() => result.current.publishOne(run));
+  expect(await screen.findByText("Publishing Morning run to Strava…")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Undo" }));
+  expect(cancelPublish).not.toHaveBeenCalled();
+  await act(async () => answer(scheduled("one")));
+
+  expect(cancelPublish).toHaveBeenCalledWith([7]);
+  expect(await screen.findByText("Not published")).toBeInTheDocument();
+  expect(result.current.queued.size).toBe(0);
+});
+
+test("an error that already names the activity does not name it twice", async () => {
+  getPublishBatch.mockResolvedValue(
+    done("one", {
+      result: null,
+      error: "Morning run was no longer publishable, so nothing was sent.",
+    }),
+  );
+  const { result } = renderQueue();
+
+  act(() => result.current.publishOne(run));
+  await act(() => vi.advanceTimersByTimeAsync(PUBLISH_UNDO_WINDOW_MS));
+
+  await screen.findByText("Morning run was no longer publishable, so nothing was sent.");
+  expect(screen.queryByText("Morning run")).not.toBeInTheDocument();
+});
+
 test("a bulk publish of one row names it, like a publish from the detail view", async () => {
   const { result } = renderQueue();
 
@@ -196,7 +233,9 @@ test("a failed schedule shows the error and leaves nothing queued", async () => 
 
   expect(await screen.findByText("Failed to fetch")).toBeInTheDocument();
   expect(result.current.queued.size).toBe(0);
-  expect(screen.queryByText("Publishing Morning run to Strava…")).not.toBeInTheDocument();
+  await waitFor(() =>
+    expect(screen.queryByText("Publishing Morning run to Strava…")).not.toBeInTheDocument(),
+  );
 });
 
 test("a publish the server could not send shows its error and which activity it was", async () => {

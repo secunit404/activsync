@@ -102,6 +102,25 @@ test.each([
   await userEvent.click(screen.getByRole("button", { name: "Undo" }));
 });
 
+test("Undo is there before the server answers, and is sent once it has", async () => {
+  let answer: (value: HevyMatchScheduled) => void = () => {};
+  scheduleHevyMatch.mockReturnValue(
+    new Promise<HevyMatchScheduled>((resolve) => {
+      answer = resolve;
+    }),
+  );
+  const { result } = renderQueue();
+  await choose(result);
+
+  await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+  expect(cancelHevyMatch).not.toHaveBeenCalled();
+  await act(async () => answer(scheduledMatch()));
+
+  expect(cancelHevyMatch).toHaveBeenCalledWith("hevy-1");
+  expect(await screen.findByText("Not changed")).toBeInTheDocument();
+  expect(result.current.queued.size).toBe(0);
+});
+
 test("Undo cancels on the server, reports nothing changed and never polls", async () => {
   const { result } = renderQueue();
   await choose(result);
@@ -128,7 +147,7 @@ test("after the window it polls the status and shows the server's success messag
   expect(getHevyMatchStatus).not.toHaveBeenCalled();
   await act(() => vi.advanceTimersByTimeAsync(150));
   expect(result.current.queued.get("hevy-1")).toBe("applying");
-  expect(await screen.findByText("Updating Garmin…")).toBeInTheDocument();
+  expect(await screen.findByText("Merging Leg Day into Garmin…")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
 
   await act(() => vi.advanceTimersByTimeAsync(1100));

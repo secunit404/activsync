@@ -1,6 +1,6 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useCallback, useSyncExternalStore } from "react";
-import { toast } from "sonner";
+import { useCallback, useSyncExternalStore, type ReactNode } from "react";
+import { toast, useSonner } from "sonner";
 
 import { UndoCountdown } from "@/components/undo-countdown";
 import {
@@ -21,6 +21,7 @@ export type { HevyMatchPhase };
 
 type QueuedMatch = {
   key: number;
+  toastId: string;
   hevyId: string;
   phase: HevyMatchPhase;
   cancel: () => void;
@@ -155,7 +156,7 @@ async function queueMatch(
       return;
     }
     window.clearTimeout(applyTimer);
-    toast.loading("Updating Garmin…", { id: toastId, description: undefined, action: undefined });
+    toast.loading(label, { id: toastId, description: undefined, action: undefined });
     setPhase("applying");
     void poll();
   };
@@ -181,7 +182,29 @@ async function queueMatch(
     }
   };
 
-  setQueue([...queue, { key, hevyId, phase: "waiting", cancel: () => void cancel() }]);
+  const toastUndo = (description: ReactNode) =>
+    toast(label, {
+      id: toastId,
+      duration: Infinity,
+      // Closing the toast would read as "cancel" but leave the decision queued;
+      // Undo is the one way out, so the toast offers nothing else.
+      closeButton: false,
+      dismissible: false,
+      description,
+      action: {
+        label: "Undo",
+        onClick: (event) => {
+          event.preventDefault();
+          void cancel();
+        },
+      },
+    });
+
+  setQueue([
+    ...queue,
+    { key, toastId, hevyId, phase: "waiting", cancel: () => void cancel() },
+  ]);
+  toastUndo("Applies shortly");
 
   try {
     scheduled = await scheduleHevyMatch(hevyId, strategy);
@@ -201,22 +224,7 @@ async function queueMatch(
   }
   const deadline = Date.now() + remainingMs;
   applyTimer = window.setTimeout(startApplying, remainingMs);
-  toast(label, {
-    id: toastId,
-    duration: Infinity,
-    // Closing the toast would read as "cancel" but leave the decision queued;
-    // Undo is the one way out, so the toast offers nothing else.
-    closeButton: false,
-    dismissible: false,
-    description: <UndoCountdown deadline={deadline} windowMs={undoWindowMs} verb="Applies" />,
-    action: {
-      label: "Undo",
-      onClick: (event) => {
-        event.preventDefault();
-        void cancel();
-      },
-    },
-  });
+  toastUndo(<UndoCountdown deadline={deadline} windowMs={undoWindowMs} verb="Applies" />);
 }
 
 /**
@@ -237,6 +245,15 @@ async function undoServerMatch(queryClient: QueryClient, hevyId: string) {
 export function useHevyMatchQueue() {
   const queryClient = useQueryClient();
   const queued = useSyncExternalStore(subscribe, getPhases, getPhases);
+  // Toasts stack: only the front one shows its Undo, and the fourth is not
+  // reachable at all. Every other decision needs Undo on its own row.
+  const frontToastId = useSonner().toasts[0]?.id;
+  const undoInToast = useCallback(
+    (hevyId: string) =>
+      frontToastId !== undefined &&
+      queue.some((entry) => entry.hevyId === hevyId && entry.toastId === frontToastId),
+    [frontToastId],
+  );
   const choose = useCallback(
     (
       hevyId: string,
@@ -257,5 +274,5 @@ export function useHevyMatchQueue() {
     },
     [queryClient],
   );
-  return { queued, choose, undo };
+  return { queued, undoInToast, choose, undo };
 }
