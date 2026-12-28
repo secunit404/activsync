@@ -150,7 +150,7 @@ pub async fn settings_state(State(state): State<AppState>) -> ApiResult<Settings
     let conn = state.db.lock();
     let connections = view::connection_status(&conn, Utc::now())?;
     let step = onboarding::setup_step(&conn, &connections, state.auth.disabled)?;
-    let cfg = config::load_config(&conn, state.development)?;
+    let cfg = config::load_config(&conn)?;
     let garmin = db::get_config_value(&conn, "garmin_credentials")?.unwrap_or(Value::Null);
     let strava = db::get_config_value(&conn, "strava_credentials")?.unwrap_or(Value::Null);
     let held = cfg.held_activity_types();
@@ -273,8 +273,7 @@ async fn validate_hevy_key(
     let client = client.map_err(|err| unreachable(&err))?;
     match client.get_user_info().await {
         Ok(_) => Ok(Some(client)),
-        Err(HevyError::Auth) => Err(ApiError::new(
-            StatusCode::UNAUTHORIZED,
+        Err(HevyError::Auth) => Err(bad_request(
             "Hevy rejected that API key. Check the key and try again.",
         )),
         Err(err) => Err(unreachable(&err)),
@@ -315,6 +314,18 @@ async fn prefetch_templates(state: &AppState, hevy: Option<&HevyClient>) {
     }
 }
 
+/// 0.5.0 and earlier stored `automatic` as a default, and it changes Garmin
+/// activities without asking. It is kept only if Hevy has synced before.
+fn enable_hevy_sync(conn: &Connection) -> db::DbResult<()> {
+    let synced_before = db::truthy(db::get_config_value(conn, "hevy_last_success_at")?.as_ref());
+    config::edit(conn, |cfg| {
+        cfg.set("hevy_enabled", json!(true));
+        if !synced_before {
+            cfg.set("hevy_match_mode", json!("review"));
+        }
+    })
+}
+
 async fn connect_hevy(state: &AppState, api_key: &str, in_setup: bool) -> Result<(), ApiError> {
     let api_key = api_key.trim();
     if api_key.is_empty() {
@@ -323,19 +334,20 @@ async fn connect_hevy(state: &AppState, api_key: &str, in_setup: bool) -> Result
     let hevy = validate_hevy_key(state, api_key).await?;
     {
         let conn = state.db.lock();
+        let had_key = db::truthy(db::get_config_value(&conn, "hevy_api_key")?.as_ref());
         db::set_config_value(&conn, "hevy_api_key", &json!(api_key))?;
         db::set_config_value(&conn, "hevy_auth_ok", &json!(true))?;
         if !db::truthy(db::get_config_value(&conn, "hevy_events_cursor")?.as_ref()) {
             db::set_config_value(&conn, "hevy_events_cursor", &json!(db::iso(Utc::now())))?;
+        }
+        if in_setup || !had_key {
+            enable_hevy_sync(&conn)?;
         }
     }
     prefetch_templates(state, hevy.as_ref()).await;
     if in_setup {
         let conn = state.db.lock();
         db::set_config_value(&conn, "setup_hevy_done", &json!(true))?;
-        config::edit(&conn, state.development, |cfg| {
-            cfg.set("hevy_enabled", json!(true))
-        })?;
     }
     Ok(())
 }
@@ -378,9 +390,7 @@ pub async fn disconnect_hevy(State(state): State<AppState>) -> ApiResult<ActionR
     let conn = state.db.lock();
     db::set_config_value(&conn, "hevy_api_key", &Value::Null)?;
     db::set_config_value(&conn, "hevy_auth_ok", &Value::Null)?;
-    config::edit(&conn, state.development, |cfg| {
-        cfg.set("hevy_enabled", json!(false))
-    })?;
+    config::edit(&conn, |cfg| cfg.set("hevy_enabled", json!(false)))?;
     state.events.publish("refresh");
     action(&state, &conn, "Hevy disconnected.", false)
 }
@@ -422,7 +432,7 @@ pub async fn save_preferences(
         )));
     }
     let conn = state.db.lock();
-    config::edit(&conn, state.development, |cfg| {
+    config::edit(&conn, |cfg| {
         cfg.set("display_timezone", json!(p.display_timezone));
         cfg.set(
             "garmin_poll_interval_minutes",
@@ -473,9 +483,7 @@ pub async fn save_activity_types(
         .into_iter()
         .filter(|k| !payload.autosync_types.contains(k))
         .collect();
-    config::edit(&conn, state.development, |cfg| {
-        cfg.set("held_activity_types", json!(held))
-    })?;
+    config::edit(&conn, |cfg| cfg.set("held_activity_types", json!(held)))?;
     onboarding::reconcile_held_activities(&conn, &held)?;
     state.events.publish("refresh");
     action(&state, &conn, "Auto-sync settings saved.", false)
@@ -587,7 +595,7 @@ pub async fn save_hevy_settings(
         stored_profile.insert("sex".into(), json!(v));
     }
     let conn = state.db.lock();
-    config::edit(&conn, state.development, |cfg| {
+    config::edit(&conn, |cfg| {
         cfg.set("hevy_enabled", json!(p.enabled));
         cfg.set("hevy_watch_strategy", json!(p.watch_strategy));
         cfg.set("hevy_match_mode", json!(p.match_mode));

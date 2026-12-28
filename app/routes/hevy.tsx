@@ -80,7 +80,7 @@ export default function Hevy() {
     );
   }
 
-  if (appState.isError || queue.isError || tools.isError) {
+  if (appState.isLoadingError || queue.isLoadingError || tools.isLoadingError) {
     const error = appState.error ?? queue.error ?? tools.error;
     const apiError = error instanceof ApiError ? error : undefined;
     return (

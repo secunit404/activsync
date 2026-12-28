@@ -134,7 +134,7 @@ async fn queue_and_detail_match_python() {
 }
 
 fn set_undo_delay(h: &Harness, seconds: i64) {
-    config::edit(&h.state.db.lock(), false, |cfg| {
+    config::edit(&h.state.db.lock(), |cfg| {
         cfg.set("undo_delay_seconds", json!(seconds))
     })
     .unwrap();

@@ -42,7 +42,7 @@ export default function Setup() {
       </WizardCard>
     );
   }
-  if (status.isError) {
+  if (status.isLoadingError) {
     return (
       <WizardCard className="gap-5 p-7 md:p-10">
         <Alert variant="destructive">
@@ -83,7 +83,7 @@ function SignedInSetup() {
       </WizardCard>
     );
   }
-  if (settings.isError) {
+  if (settings.isLoadingError) {
     return (
       <WizardCard className="gap-5 p-7 md:p-10">
         <Alert variant="destructive">
@@ -109,10 +109,10 @@ export function SetupView({
   state: SettingsState;
   stravaError?: string | null;
 }) {
-  const garmin = useSettingsAction(setupGarmin);
-  const mfa = useSettingsAction(completeGarminMfa);
+  const garmin = useSettingsAction(setupGarmin, { toastErrors: false });
+  const mfa = useSettingsAction(completeGarminMfa, { toastErrors: false });
   const cancelMfa = useSettingsAction(cancelGarminMfa);
-  const hevy = useSettingsAction(setupHevy);
+  const hevy = useSettingsAction(setupHevy, { toastErrors: false });
   const skip = useSettingsAction(skipHevy);
   const initialSync = useSettingsAction(runInitialSync);
   const step = state.setup.step;
@@ -153,8 +153,13 @@ export function SetupView({
           <GarminStep
             state={state}
             pending={garmin.isPending || mfa.isPending || cancelMfa.isPending}
-            onConnect={(payload) => garmin.mutateAsync(payload)}
-            onMfa={(code) => mfa.mutateAsync(code)}
+            connectError={garmin.error?.message}
+            mfaError={mfa.error?.message}
+            onConnect={(payload) => {
+              mfa.reset();
+              garmin.mutate(payload);
+            }}
+            onMfa={(code) => mfa.mutate(code)}
             onCancelMfa={() => cancelMfa.mutateAsync()}
           />
         ) : null}
@@ -164,7 +169,8 @@ export function SetupView({
         {step === "hevy" ? (
           <HevyStep
             pending={hevy.isPending || skip.isPending}
-            onConnect={(apiKey) => hevy.mutateAsync(apiKey)}
+            error={hevy.error?.message}
+            onConnect={(apiKey) => hevy.mutate(apiKey)}
             onSkip={() => skip.mutateAsync()}
           />
         ) : null}

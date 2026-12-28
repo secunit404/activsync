@@ -37,22 +37,14 @@ pub fn setup_step(
 /// Uses the mock account's activity types.
 pub fn store_garmin_categories(
     conn: &Connection,
-    development: bool,
     hold_all: bool,
     now: DateTime<Utc>,
 ) -> DbResult<()> {
-    save_garmin_categories(
-        conn,
-        development,
-        mock::garmin_activity_types(),
-        hold_all,
-        now,
-    )
+    save_garmin_categories(conn, mock::garmin_activity_types(), hold_all, now)
 }
 
 pub fn save_garmin_categories(
     conn: &Connection,
-    development: bool,
     types: Vec<Value>,
     hold_all: bool,
     now: DateTime<Utc>,
@@ -72,22 +64,16 @@ pub fn save_garmin_categories(
         &json!(db::iso(now)),
     )?;
     if let Some(keys) = held {
-        config::edit(conn, development, |cfg| {
-            cfg.set("held_activity_types", json!(keys))
-        })?;
+        config::edit(conn, |cfg| cfg.set("held_activity_types", json!(keys)))?;
     }
     Ok(())
 }
 
-pub fn finalize_garmin_connect(
-    conn: &Connection,
-    development: bool,
-    now: DateTime<Utc>,
-) -> DbResult<()> {
+pub fn finalize_garmin_connect(conn: &Connection, now: DateTime<Utc>) -> DbResult<()> {
     db::set_config_value(conn, "garmin_credentials_verified", &json!(true))?;
     db::set_config_value(conn, "garmin_last_sync_error", &Value::Null)?;
     let first_run = !db::truthy(db::get_config_value(conn, "initial_sync_done")?.as_ref());
-    store_garmin_categories(conn, development, first_run, now)
+    store_garmin_categories(conn, first_run, now)
 }
 
 /// Saving different Strava app credentials invalidates the old tokens.

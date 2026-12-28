@@ -4,9 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import type { AppState } from "@/lib/api";
+import { ApiError, type AppState } from "@/lib/api";
 import type { AuthStatus } from "@/lib/auth-api";
 import { queryKeys } from "@/lib/query-keys";
+import { dropForm, holdForm } from "@/lib/unsaved-changes";
 import AppLayout from "./app-layout";
 
 const { getAuthStatus, getAppState } = vi.hoisted(() => ({
@@ -25,6 +26,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 vi.mock("@/hooks/use-prefetch-tabs", () => ({ usePrefetchTabs: () => undefined }));
+// Needs the framework's route manifest; e2e/reconnect.spec.ts covers it.
+vi.mock("@/components/prefetch-pages", () => ({ PrefetchPages: () => null }));
 
 function status(overrides: Partial<AuthStatus> = {}): AuthStatus {
   return {
@@ -38,10 +41,10 @@ function status(overrides: Partial<AuthStatus> = {}): AuthStatus {
   };
 }
 
-function renderAt(path: string) {
+function renderAt(path: string, hevyPage = <p>hevy page</p>) {
   const router = createMemoryRouter(
     [
-      { element: <AppLayout />, children: [{ path: "/hevy", element: <p>hevy page</p> }] },
+      { element: <AppLayout />, children: [{ path: "/hevy", element: hevyPage }] },
       { path: "/login", element: <p>login page</p> },
       { path: "/setup", element: <p>setup page</p> },
     ],
@@ -77,6 +80,24 @@ test("an unclaimed install goes to the claim step", async () => {
 
   expect(await screen.findByText("setup page")).toBeVisible();
   expect(getAppState).not.toHaveBeenCalled();
+});
+
+test("unsaved changes hold a tab change, but not the way to login once the session ends", async () => {
+  getAuthStatus.mockResolvedValue(status());
+  const { router, client } = renderAt("/hevy");
+  await screen.findByText("hevy page");
+  act(() => holdForm("form", { saving: false, staysOpen: () => false }));
+
+  await userEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+  expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+  expect(router.state.location.pathname).toBe("/hevy");
+
+  act(() => {
+    client.setQueryData(queryKeys.authStatus, status({ authenticated: false, method: null }));
+  });
+  expect(await screen.findByText("login page")).toBeInTheDocument();
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  act(() => dropForm("form"));
 });
 
 test("a signed-in owner sees the page and a sign-out button", async () => {
@@ -167,4 +188,46 @@ test("Skip to content is the first tab stop and moves focus into main", async ()
 
   await userEvent.keyboard("{Enter}");
   expect(screen.getByRole("main")).toHaveFocus();
+});
+
+test("a failed status check keeps the page and what was typed into it", async () => {
+  getAuthStatus.mockResolvedValue(status());
+  const { client } = renderAt("/hevy", <input aria-label="Notes" />);
+  await userEvent.type(await screen.findByLabelText("Notes"), "half a sentence");
+
+  getAuthStatus.mockRejectedValue(new TypeError("Failed to fetch"));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: queryKeys.authStatus });
+    // TanStack Query tells its observers in a later task.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  });
+
+  expect(client.getQueryState(queryKeys.authStatus)?.status).toBe("error");
+  expect(screen.getByLabelText("Notes")).toHaveValue("half a sentence");
+  expect(screen.queryByText(/Couldn’t reach ActivSync/)).toBeNull();
+});
+
+test("a first load that fails shows the error card, and Try again loads the page", async () => {
+  getAuthStatus.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  renderAt("/hevy");
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "The server didn’t respond. Check that the container is running.",
+  );
+  expect(getAppState).not.toHaveBeenCalled();
+
+  getAuthStatus.mockResolvedValue(status());
+  await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+  expect(await screen.findByText("hevy page")).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a first load the server refuses says why", async () => {
+  getAuthStatus.mockRejectedValue(new ApiError("Unknown host", 400));
+  renderAt("/hevy");
+
+  const card = await screen.findByRole("alert");
+  expect(card).toHaveTextContent("The server responded with an error (400).");
+  expect(card).toHaveTextContent("Unknown host");
 });

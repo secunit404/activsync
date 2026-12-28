@@ -31,8 +31,8 @@ fn env_enabled(names: &[&str]) -> bool {
 }
 
 /// The in-app display timezone, else `TZ`, else the default.
-fn log_timezone(db: &Db, development: bool) -> String {
-    let stored = config::load_config(&db.lock(), development)
+fn log_timezone(db: &Db) -> String {
+    let stored = config::load_config(&db.lock())
         .ok()
         .map(|cfg| cfg.display_timezone());
     [stored, std::env::var("TZ").ok()]
@@ -152,10 +152,9 @@ async fn main() {
 
     let db = Db::open(&db_path)
         .unwrap_or_else(|e| fail(&format!("could not open {}: {e}", db_path.display())));
-    let development = env_enabled(&["ACTIVSYNC_DEV_MOCK_DATA"]) || manual_only;
     logging::configure(
         &env_value(&["ACTIVSYNC_LOG_LEVEL"]).unwrap_or_else(|| "INFO".into()),
-        &log_timezone(&db, development),
+        &log_timezone(&db),
     );
     if auth.disabled
         && host != IpAddr::V4(Ipv4Addr::LOCALHOST)
@@ -196,7 +195,6 @@ async fn main() {
         schedule::UNDO_WINDOW_SECONDS,
         auth,
     )
-    .with_development(development)
     .with_configured_undo_window();
     let (state, poller) = if mock {
         (state, None)
@@ -322,17 +320,14 @@ fn real_accounts(
         events: state.events.clone(),
         clients: clients.clone(),
         hevy_http: hevy_http.clone(),
-        development: state.development,
     };
     let options = poller::Options {
         garmin_polling: !manual_only,
         strava_polling: !manual_only,
-        development: state.development,
         ..Default::default()
     };
     let hevy = RealHevyLeg {
         http: hevy_http.clone(),
-        development: state.development,
     };
     let poller = Poller::new(
         state.db.clone(),

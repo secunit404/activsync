@@ -25,6 +25,7 @@ pub mod hevy_seed;
 pub mod hevy_settings;
 pub mod hevy_sync;
 pub mod hevy_tools;
+pub mod hevy_wait;
 pub mod hr_sources;
 pub mod logging;
 pub mod mock;
@@ -88,9 +89,6 @@ pub struct AppState {
     pub scheduler: PublishScheduler,
     pub match_scheduler: HevyMatchScheduler,
     pub mock_mode: bool,
-    /// Mock data or `ACTIVSYNC_MANUAL_ONLY`: new installs default to reviewing
-    /// Hevy matches by hand.
-    pub development: bool,
     pub auth: AuthConfig,
     pub setup_code: SetupCode,
     pub limiter: AttemptLimiter,
@@ -131,7 +129,6 @@ impl AppState {
             scheduler,
             match_scheduler,
             mock_mode,
-            development: mock_mode,
             auth,
             setup_code,
             limiter: AttemptLimiter::default(),
@@ -156,13 +153,6 @@ impl AppState {
         let match_scheduler = self.match_scheduler.clone().with_applier(applier);
         Self {
             match_scheduler,
-            ..self
-        }
-    }
-
-    pub fn with_development(self, development: bool) -> Self {
-        Self {
-            development,
             ..self
         }
     }

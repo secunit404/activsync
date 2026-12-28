@@ -13,6 +13,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Spinner } from "@/components/ui/spinner";
 import { useSettingsAction } from "@/hooks/use-settings-action";
 import { useSettingsDrafts } from "@/hooks/use-settings-drafts";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { LOGIN_ERRORS } from "@/lib/auth-errors";
 import { hevyDraftToPayload } from "@/lib/hevy-draft";
 import {
@@ -57,7 +58,7 @@ export default function Settings() {
       </SettingsShell>
     );
   }
-  if (settings.isError) {
+  if (settings.isLoadingError) {
     return (
       <SettingsShell
         development={false}
@@ -101,6 +102,7 @@ export function SettingsView({
     savePreferencesAction.isPending ||
     saveActivityTypesAction.isPending ||
     saveHevyAction.isPending;
+  useUnsavedChanges({ dirty: drafts.dirty, saving });
 
   function handleSave() {
     if (drafts.preferencesDirty) {

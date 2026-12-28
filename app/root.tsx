@@ -9,6 +9,7 @@ import {
   ScrollRestoration,
 } from "react-router";
 
+import { ConnectionNotice } from "@/components/connection-notice";
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { Toaster } from "@/components/ui/sonner";
 import archivoLatin from "@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2?url";
@@ -94,7 +95,7 @@ export default function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <LiveRefreshSubscription />
+      <ServerConnection />
       <Outlet />
       {
         // `position="bottom-right"` is the desktop layout the frame draws;
@@ -110,9 +111,9 @@ export default function App() {
   );
 }
 
-function LiveRefreshSubscription() {
-  useLiveRefresh();
-  return null;
+function ServerConnection() {
+  const { reconnecting } = useLiveRefresh();
+  return <ConnectionNotice reconnecting={reconnecting} />;
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {

@@ -23,7 +23,7 @@ import { ConnectionError } from "@/components/connection-error";
 import { PageContainer, PageHeader } from "@/components/page-header";
 import { ACTIVITIES_HEADING_ID, selectionFallbackTarget } from "@/lib/activity-focus";
 import { isExcludableStatus, isPublishableStatus } from "@/lib/activity-metrics";
-import { statusDescription } from "@/lib/activity-status";
+import { hevyPublishBlock, statusDescription } from "@/lib/activity-status";
 import {
   defaultActivityView,
   parseActivityView,
@@ -98,7 +98,7 @@ export default function Activities() {
     enabled: view !== null,
   });
 
-  if (appState.isError || activities.isError) {
+  if (appState.isLoadingError || activities.isLoadingError) {
     // Either query's error can be an ApiError (the backend responded with a
     // non-2xx status and a `detail`) or a plain fetch failure (the request
     // never reached the backend at all) — ConnectionError needs to tell
@@ -244,8 +244,8 @@ export function ActivitiesView({
   const excludableActivities = actionableActivities.filter((activity) =>
     isExcludableStatus(activity.publishStatus),
   );
-  const publishableActivities = actionableActivities.filter((activity) =>
-    isPublishableStatus(activity.publishStatus),
+  const publishableActivities = actionableActivities.filter(
+    (activity) => isPublishableStatus(activity.publishStatus) && hevyPublishBlock(activity) === null,
   );
 
   // Tell AppLayout to hide the mobile tab bar for as long as the bar is

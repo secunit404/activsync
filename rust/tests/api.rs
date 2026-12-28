@@ -445,7 +445,7 @@ async fn restore_without_body_follows_held_categories() {
 }
 
 fn set_undo_delay(h: &Harness, seconds: i64) {
-    config::edit(&h.state.db.lock(), false, |cfg| {
+    config::edit(&h.state.db.lock(), |cfg| {
         cfg.set("undo_delay_seconds", json!(seconds))
     })
     .unwrap();
@@ -696,7 +696,7 @@ async fn bulk_publish_reports_hevy_block_and_skips() {
     assert_eq!(
         done["result"],
         json!({
-            "message": "Published 1; 1 blocked by Hevy sync; 1 no longer publishable",
+            "message": "Published 1; 1 waiting on Hevy; 1 no longer publishable",
             "severity": "warning", "publishedCount": 1, "failedCount": 0, "blockedCount": 1
         })
     );

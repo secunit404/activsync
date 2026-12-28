@@ -212,7 +212,7 @@ async fn hevy_work_blocks_and_a_later_exclusion_skips() {
         state(202),
         (
             "blocked".into(),
-            Some("Activity was blocked by Hevy sync: hevy workout h1 is waiting_watch.".into())
+            Some("Not published: its Hevy workout is still syncing.".into())
         )
     );
     assert_eq!(case.uploads(), 0);
