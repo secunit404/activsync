@@ -227,7 +227,7 @@ pub async fn complete_mfa(
             .map_err(|err| err.to_string()),
         None => mock::complete_garmin_login(&payload.code),
     };
-    completed.map_err(|err| ApiError::new(StatusCode::UNAUTHORIZED, err))?;
+    completed.map_err(bad_request)?;
     state.set_pending_mfa(None);
     save_credentials(&state, &pending.credentials)?;
     finalize_garmin_connect(&state).await?;

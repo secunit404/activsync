@@ -70,7 +70,7 @@ async fn wizard_walks_garmin_mfa_strava_hevy_and_first_sync() {
         Some(json!({"code": "000000"})),
     )
     .await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["detail"], "Invalid MFA code (dev mock rejects 000000)");
 
     let verified = ok(

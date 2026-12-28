@@ -273,8 +273,7 @@ async fn validate_hevy_key(
     let client = client.map_err(|err| unreachable(&err))?;
     match client.get_user_info().await {
         Ok(_) => Ok(Some(client)),
-        Err(HevyError::Auth) => Err(ApiError::new(
-            StatusCode::UNAUTHORIZED,
+        Err(HevyError::Auth) => Err(bad_request(
             "Hevy rejected that API key. Check the key and try again.",
         )),
         Err(err) => Err(unreachable(&err)),
