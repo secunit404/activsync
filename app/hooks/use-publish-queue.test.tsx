@@ -168,6 +168,50 @@ test("Undo is there before the server answers, and is sent once it has", async (
   expect(result.current.queued.size).toBe(0);
 });
 
+test("an early Undo that fails still follows the publish to its outcome", async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  let answer: (value: PublishScheduled) => void = () => {};
+  schedulePublishActivity.mockReturnValue(
+    new Promise<PublishScheduled>((resolve) => {
+      answer = resolve;
+    }),
+  );
+  cancelPublish.mockRejectedValue(new TypeError("Failed to fetch"));
+  const { result } = renderQueue();
+
+  act(() => result.current.publishOne(run));
+  await user.click(await screen.findByRole("button", { name: "Undo" }));
+  await act(async () => answer(scheduled("one")));
+  expect(await screen.findByText("Failed to fetch")).toBeInTheDocument();
+  expect(screen.getByText("Sends in 5 seconds unless you undo.")).toBeInTheDocument();
+  await act(() => vi.advanceTimersByTimeAsync(PUBLISH_UNDO_WINDOW_MS));
+
+  expect(await screen.findByText("Published 2 activities to Strava")).toBeInTheDocument();
+  await waitFor(() =>
+    expect(screen.queryByText("Publishing Morning run to Strava…")).not.toBeInTheDocument(),
+  );
+  expect(result.current.queued.size).toBe(0);
+});
+
+test("an early Undo is still sent when the schedule request gets no answer", async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  let drop: (error: Error) => void = () => {};
+  schedulePublishActivity.mockReturnValue(
+    new Promise<PublishScheduled>((_, reject) => {
+      drop = reject;
+    }),
+  );
+  const { result } = renderQueue();
+
+  act(() => result.current.publishOne(run));
+  await user.click(await screen.findByRole("button", { name: "Undo" }));
+  await act(async () => drop(new TypeError("Failed to fetch")));
+
+  expect(cancelPublish).toHaveBeenCalledWith([7]);
+  expect(await screen.findByText("Not published")).toBeInTheDocument();
+  expect(result.current.queued.size).toBe(0);
+});
+
 test("an error that already names the activity does not name it twice", async () => {
   getPublishBatch.mockResolvedValue(
     done("one", {

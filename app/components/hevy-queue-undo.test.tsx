@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -85,10 +85,11 @@ test("every waiting merge has one Undo in reach: the front toast's, or its own r
     }
   }
 
-  // Undoing the front one brings the next toast forward, and its row lets go.
+  // Undoing each from wherever it is offered cancels that one.
   await userEvent.click(within(toastFor("Arm Day")).getByRole("button", { name: "Undo" }));
   await waitFor(() => expect(cancelHevyMatch).toHaveBeenCalledWith("Arm Day"));
   for (const title of ["Leg Day", "Push Day", "Pull Day"]) {
-    act(() => screen.queryByRole("button", { name: `Undo ${title}` })?.click());
+    await userEvent.click(screen.getByRole("button", { name: `Undo ${title}` }));
+    await waitFor(() => expect(cancelHevyMatch).toHaveBeenCalledWith(title));
   }
 });

@@ -1,4 +1,4 @@
-import { act, render, renderHook, screen, within } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { PropsWithChildren } from "react";
@@ -115,6 +115,45 @@ test("Undo is there before the server answers, and is sent once it has", async (
   await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
   expect(cancelHevyMatch).not.toHaveBeenCalled();
   await act(async () => answer(scheduledMatch()));
+
+  expect(cancelHevyMatch).toHaveBeenCalledWith("hevy-1");
+  expect(await screen.findByText("Not changed")).toBeInTheDocument();
+  expect(result.current.queued.size).toBe(0);
+});
+
+test("an early Undo that comes too late still follows the merge to its outcome", async () => {
+  let answer: (value: HevyMatchScheduled) => void = () => {};
+  scheduleHevyMatch.mockReturnValue(
+    new Promise<HevyMatchScheduled>((resolve) => {
+      answer = resolve;
+    }),
+  );
+  cancelHevyMatch.mockRejectedValue(new ApiError("No Hevy match is waiting to be undone.", 404));
+  const { result } = renderQueue();
+  await choose(result);
+
+  await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+  await act(async () => answer({ ...scheduledMatch(), remainingMs: 0, undoWindowMs: 0 }));
+
+  expect(await screen.findByText("Merged Leg Day.")).toBeInTheDocument();
+  await waitFor(() =>
+    expect(screen.queryByText("Merging Leg Day into Garmin…")).not.toBeInTheDocument(),
+  );
+  expect(result.current.queued.size).toBe(0);
+});
+
+test("an early Undo is still sent when the schedule request gets no answer", async () => {
+  let drop: (error: Error) => void = () => {};
+  scheduleHevyMatch.mockReturnValue(
+    new Promise<HevyMatchScheduled>((_, reject) => {
+      drop = reject;
+    }),
+  );
+  const { result } = renderQueue();
+  await choose(result);
+
+  await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+  await act(async () => drop(new TypeError("Failed to fetch")));
 
   expect(cancelHevyMatch).toHaveBeenCalledWith("hevy-1");
   expect(await screen.findByText("Not changed")).toBeInTheDocument();

@@ -62,6 +62,15 @@ function toastNotPublished() {
   toast("Not published", { description: "Nothing was sent to Strava." });
 }
 
+async function cancelled(activityIds: readonly number[]) {
+  try {
+    await cancelPublish(activityIds);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function asError(error: unknown) {
   return error instanceof Error ? error : new Error(String(error));
 }
@@ -141,8 +150,10 @@ async function queuePublish(
     pollTimer = window.setTimeout(() => void poll(batchId), BATCH_POLL_MS);
   };
 
+  const isSending = () => queue.find((entry) => entry.key === key)?.phase === "sending";
+
   const startSending = (batchId: string) => {
-    if (settled || queue.find((entry) => entry.key === key)?.phase === "sending") {
+    if (settled || isSending()) {
       return;
     }
     window.clearTimeout(sendTimer);
@@ -203,21 +214,28 @@ async function queuePublish(
   try {
     scheduled = await schedule();
   } catch (error) {
-    await settle(() => toastFailure(error));
+    // No answer is not a refusal: the server may have scheduled it, so an Undo
+    // pressed meanwhile is still sent.
+    const undone =
+      undoRequested && !(error instanceof ApiError) && (await cancelled(activityIds));
+    await settle(() => (undone ? toastNotPublished() : toastFailure(error)));
     return;
   }
+  const { batchId, remainingMs, undoWindowMs } = scheduled;
+  const deadline = Date.now() + remainingMs;
   if (undoRequested) {
     await cancel();
-    return;
+    // A failed undo leaves the publish going ahead, so it is followed below.
+    if (settled || isSending()) {
+      return;
+    }
   }
 
-  const { batchId, remainingMs, undoWindowMs } = scheduled;
   if (undoWindowMs === 0) {
     startSending(batchId);
     return;
   }
-  const deadline = Date.now() + remainingMs;
-  sendTimer = window.setTimeout(() => startSending(batchId), remainingMs);
+  sendTimer = window.setTimeout(() => startSending(batchId), deadline - Date.now());
   toastUndo(<UndoCountdown deadline={deadline} windowMs={undoWindowMs} />);
 }
 

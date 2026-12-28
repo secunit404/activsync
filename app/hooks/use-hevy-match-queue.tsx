@@ -59,6 +59,15 @@ function toastFailure(error: Error) {
   toast.error(error.message, { duration: ERROR_TOAST_DURATION_MS });
 }
 
+async function cancelled(hevyId: string) {
+  try {
+    await cancelHevyMatch(hevyId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function asError(error: unknown) {
   return error instanceof Error ? error : new Error(String(error));
 }
@@ -151,8 +160,10 @@ async function queueMatch(
     pollTimer = window.setTimeout(() => void poll(), STATUS_POLL_MS);
   };
 
+  const isApplying = () => queue.find((entry) => entry.key === key)?.phase === "applying";
+
   const startApplying = () => {
-    if (settled || queue.find((entry) => entry.key === key)?.phase === "applying") {
+    if (settled || isApplying()) {
       return;
     }
     window.clearTimeout(applyTimer);
@@ -209,21 +220,27 @@ async function queueMatch(
   try {
     scheduled = await scheduleHevyMatch(hevyId, strategy);
   } catch (error) {
-    await settle(() => toastFailure(asError(error)));
+    // No answer is not a refusal: the server may have scheduled it, so an Undo
+    // pressed meanwhile is still sent.
+    const undone = undoRequested && !(error instanceof ApiError) && (await cancelled(hevyId));
+    await settle(() => (undone ? toastNotChanged() : toastFailure(asError(error))));
     return;
   }
+  const { remainingMs, undoWindowMs } = scheduled;
+  const deadline = Date.now() + remainingMs;
   if (undoRequested) {
     await cancel();
-    return;
+    // A failed undo leaves the decision going ahead, so it is followed below.
+    if (settled || isApplying()) {
+      return;
+    }
   }
 
-  const { remainingMs, undoWindowMs } = scheduled;
   if (undoWindowMs === 0) {
     startApplying();
     return;
   }
-  const deadline = Date.now() + remainingMs;
-  applyTimer = window.setTimeout(startApplying, remainingMs);
+  applyTimer = window.setTimeout(startApplying, deadline - Date.now());
   toastUndo(<UndoCountdown deadline={deadline} windowMs={undoWindowMs} verb="Applies" />);
 }
 
