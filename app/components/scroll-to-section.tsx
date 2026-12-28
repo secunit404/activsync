@@ -6,9 +6,12 @@ import { useLocation, useNavigationType } from "react-router";
  *
  * `ScrollRestoration` looks for a saved position before it looks at the hash,
  * and root.tsx keys those positions by path, so a page seen before would open
- * where it was left. It also gives up on a section that is not on the page
- * yet. Render this after it, so that this scroll is the last one. Back and
- * forward are `POP` and keep the restored position.
+ * where it was left. Render this after it, so that this scroll is the last
+ * one. Back and forward are `POP` and keep the restored position.
+ *
+ * The section may not be on the page yet, or move when something above it
+ * loads: Safari before 27 has no scroll anchoring to hold it in place. So this
+ * follows the section as the page grows, until something else scrolls.
  */
 export function ScrollToSection() {
   const { hash, key } = useLocation();
@@ -18,17 +21,24 @@ export function ScrollToSection() {
     const id = hash.slice(1);
     if (!id || navigationType === "POP") return;
 
-    const scrollToSection = () => {
+    let sectionY: number | null = null;
+    let leftAt = window.scrollY;
+    const follow = () => {
       const section = document.getElementById(id);
-      section?.scrollIntoView();
-      return section !== null;
+      if (!section) return;
+      const y = Math.round(section.getBoundingClientRect().top + window.scrollY);
+      if (y === sectionY) return;
+      sectionY = y;
+      section.scrollIntoView();
+      leftAt = window.scrollY;
     };
-    if (scrollToSection()) return;
+    follow();
 
-    const observer = new MutationObserver(() => {
-      if (scrollToSection()) observer.disconnect();
+    const observer = new ResizeObserver(() => {
+      if (window.scrollY === leftAt) follow();
+      else observer.disconnect();
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body);
     return () => observer.disconnect();
   }, [hash, key, navigationType]);
 

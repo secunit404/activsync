@@ -93,6 +93,49 @@ test("a section link waits for Settings to load, then opens at the section", asy
   await expectOpenAt(page, "autosync");
 });
 
+/**
+ * Follows the auto-sync link while Access, the section above it, is still
+ * loading. Scroll anchoring is off, as in Safari before 27, so only the app
+ * can keep the section in place when Access grows.
+ */
+async function openAutosyncBeforeAccessLoads(page: Page) {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("**/api/v1/auth/settings", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/?status=pending");
+  await page.addStyleTag({ content: "* { overflow-anchor: none !important; }" });
+  await page.getByRole("link", { name: "Choose which types auto-sync" }).click();
+  // Into the corner, or it can rest on a hint, which takes focus and scrolls as it closes.
+  await page.mouse.move(0, 0);
+  await expect(page.getByText("Loading sign-in settings…")).toBeAttached();
+  await expectOpenAt(page, "autosync");
+  return answer;
+}
+
+test("the section stays in place when Access loads above it", async ({ page }) => {
+  const answer = await openAutosyncBeforeAccessLoads(page);
+
+  answer();
+
+  await settingsLoaded(page);
+  await expectOpenAt(page, "autosync");
+});
+
+test("a page scrolled since the link was followed is left alone", async ({ page }) => {
+  const answer = await openAutosyncBeforeAccessLoads(page);
+  await page.evaluate(() => window.scrollTo(0, 300));
+
+  answer();
+
+  await settingsLoaded(page);
+  expect(await scrollY(page)).toBe(300);
+});
+
 test("going back, forward or to the Settings tab keeps the old position", async ({ page }) => {
   await page.goto("/?status=pending");
   await page.getByRole("link", { name: "Choose which types auto-sync" }).click();
