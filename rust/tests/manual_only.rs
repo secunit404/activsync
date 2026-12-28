@@ -31,7 +31,7 @@ async fn match_mode(development: bool) -> Value {
 }
 
 #[tokio::test]
-async fn real_accounts_in_manual_only_mode_default_to_reviewing_matches() {
+async fn matches_default_to_review_in_every_mode() {
     assert_eq!(match_mode(true).await, "review");
-    assert_eq!(match_mode(false).await, "automatic");
+    assert_eq!(match_mode(false).await, "review");
 }

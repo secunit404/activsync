@@ -371,6 +371,16 @@ fn setup(scenario: &Value) -> Db {
     db
 }
 
+/// Python matched automatically when no mode was stored; the default here is
+/// to review, so a recorded scenario has to name its mode.
+fn python_settings(recorded: &Value) -> Value {
+    let mut settings = json!({"hevy_match_mode": "automatic"});
+    for (key, value) in recorded.as_object().into_iter().flatten() {
+        settings[key] = value.clone();
+    }
+    settings
+}
+
 fn profile(value: &Value) -> Profile {
     Profile {
         weight_kg: value["weight_kg"].as_f64().unwrap(),
@@ -386,7 +396,9 @@ async fn the_hevy_leg_runs_like_python() {
     let profile = profile(&reference["profile"]);
     for scenario in reference["scenarios"].as_array().unwrap() {
         let name = scenario["name"].as_str().unwrap();
-        let db = setup(scenario);
+        let mut scenario = scenario.clone();
+        scenario["settings"] = python_settings(&scenario["settings"]);
+        let db = setup(&scenario);
         let (garmin_calls, hevy_calls, strava_calls) =
             (Calls::default(), Calls::default(), Calls::default());
         let garmin = fake_garmin(

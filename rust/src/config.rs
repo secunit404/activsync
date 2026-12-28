@@ -17,7 +17,7 @@ pub fn defaults() -> Map<String, Value> {
         "undo_delay_seconds": 5,
         "display_timezone": DEFAULT_TIMEZONE,
         "hevy_enabled": false,
-        "hevy_match_mode": "automatic",
+        "hevy_match_mode": "review",
         "hevy_title_template": DEFAULT_TITLE_TEMPLATE,
         "hevy_description_template": DEFAULT_TEMPLATE,
         "hevy_summary_on_structured": true,
