@@ -183,6 +183,11 @@ fn garmin_http(calls: &Calls, garmin: Garmin) -> Http {
             {
                 json(json!({"responseStatus": {"type": "SUCCESSFUL"}, "serviceTicketId": "ST-2"}))
             }
+            "POST /mobile/api/mfa/verifyCode" | "POST /portal/api/mfa/verifyCode"
+                if body.contains("\"503503\"") =>
+            {
+                (503, "<html>Service Unavailable</html>".into())
+            }
             "POST /mobile/api/mfa/verifyCode" | "POST /portal/api/mfa/verifyCode" => {
                 json(json!({"responseStatus": {"type": "INVALID_MFA_CODE"}}))
             }
@@ -434,9 +439,25 @@ async fn a_verification_code_finishes_a_reconnect_and_a_wrong_one_can_be_retried
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    let detail = body["detail"].as_str().unwrap();
-    assert!(detail.starts_with("MFA verification failed: ['https://sso.garmin.com/mobile/api/mfa/verifyCode: INVALID_MFA_CODE', "), "{detail}");
+    assert_eq!(
+        body["detail"],
+        "Garmin rejected that code. Check the code and try again."
+    );
     assert!(h.saved_session().is_none());
+
+    let (status, body) = send(
+        &h.app,
+        Method::POST,
+        "/api/v1/garmin/mfa",
+        json!({"code": "503503"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let detail = body["detail"].as_str().unwrap();
+    assert!(
+        detail.starts_with("MFA verification failed: ") && detail.contains("HTTP 503"),
+        "an outage does not blame the code: {detail}"
+    );
 
     let (status, body) = send(
         &h.app,
@@ -657,7 +678,10 @@ async fn a_widget_code_is_requested_and_can_be_retried() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(body["detail"], "Widget MFA failed: Invalid code");
+    assert_eq!(
+        body["detail"],
+        "Garmin rejected that code. Check the code and try again."
+    );
 
     let (status, body) = send(
         &h.app,

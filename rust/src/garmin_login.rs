@@ -99,8 +99,10 @@ enum Attempt {
 }
 
 enum Failure {
-    /// Wrong credentials, or a code Garmin refused: trying again won't help.
+    /// Wrong credentials: trying again won't help.
     Auth(String),
+    /// Garmin itself answered that the verification code is no good.
+    CodeRejected(String),
     RateLimited(String),
     Connection(String),
 }
@@ -108,7 +110,10 @@ enum Failure {
 impl Failure {
     fn message(&self) -> &str {
         match self {
-            Self::Auth(message) | Self::RateLimited(message) | Self::Connection(message) => message,
+            Self::Auth(message)
+            | Self::CodeRejected(message)
+            | Self::RateLimited(message)
+            | Self::Connection(message) => message,
         }
     }
 }
@@ -262,7 +267,9 @@ impl SignIn {
                     );
                     last = Some(format!("{route}: token rejected by API tier"));
                 }
-                Err(Failure::Auth(message)) => return Err(GarminError::Invalid(message)),
+                Err(Failure::Auth(message) | Failure::CodeRejected(message)) => {
+                    return Err(GarminError::Invalid(message));
+                }
                 Err(Failure::RateLimited(message)) => {
                     crate::log_warn!(
                         "garmin_login",
@@ -347,8 +354,18 @@ impl SignIn {
             }
             Flow::Mobile | Flow::Portal => sign_in.verify_code(pending, code).await,
         };
-        let tokens =
-            verified.map_err(|failure| GarminError::Invalid(failure.message().to_string()))?;
+        let tokens = verified.map_err(|failure| match failure {
+            Failure::CodeRejected(message) => {
+                crate::log_warn!(
+                    "garmin_login",
+                    "Garmin rejected the verification code: {message}"
+                );
+                GarminError::Invalid(
+                    "Garmin rejected that code. Check the code and try again.".into(),
+                )
+            }
+            failure => GarminError::Invalid(failure.message().to_string()),
+        })?;
         if !self.token_accepted(&tokens).await {
             return Err(GarminError::Invalid(
                 "token rejected by API tier after MFA".into(),

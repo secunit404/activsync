@@ -251,7 +251,12 @@ impl SignIn {
         let text = net::body_text(&response);
         let title = capture(&TITLE, &text).unwrap_or_default();
         if title != "Success" {
-            return Err(Failure::Auth(format!("Widget MFA failed: {title}")));
+            let message = format!("Widget MFA failed: {title}");
+            return Err(if response.status().is_success() {
+                Failure::CodeRejected(message)
+            } else {
+                Failure::Auth(message)
+            });
         }
         let ticket = capture(&TICKET, &text)
             .ok_or(Failure::Auth("Widget MFA: missing service ticket".into()))?;
